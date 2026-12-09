@@ -13,7 +13,6 @@ namespace proiect_dotnet.Data
             var configuration = services.GetRequiredService<IConfiguration>();
             var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("SeedData");
 
-            // TODO (Pas 7): De ce verificam RoleExistsAsync inainte de CreateAsync? (seed-ul ruleaza la fiecare pornire)
             // 1. Create the roles (only if missing, so this is safe to run on every startup).
             foreach (var roleName in new[] { Roles.Admin, Roles.User })
             {
@@ -25,7 +24,6 @@ namespace proiect_dotnet.Data
 
             // 2. Create the admin account. The password is NOT stored in the code or in Git:
             //    it comes from User Secrets (SeedAdmin:Password).
-            // TODO (Pas 7): De ce parola adminului vine din User Secrets si nu este scrisa in cod sau in Git?
             var adminEmail = configuration["SeedAdmin:Email"];
             var adminPassword = configuration["SeedAdmin:Password"];
 
@@ -56,7 +54,6 @@ namespace proiect_dotnet.Data
                 }
             }
 
-            // TODO (Pas 7): Ce se intampla daca adminul exista deja, dar nu are rolul Admin?
             if (!await userManager.IsInRoleAsync(admin, Roles.Admin))
             {
                 await userManager.AddToRoleAsync(admin, Roles.Admin);

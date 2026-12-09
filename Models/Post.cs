@@ -25,5 +25,6 @@ namespace proiect_dotnet.Models
         public ApplicationUser? User {get; set;}
 
         public ICollection<Comment> Comments {get; set;} = new List<Comment>();
+        public ICollection<Reaction> Reactions {get; set;} = new List<Reaction>();
     }
 }

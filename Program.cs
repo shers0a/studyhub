@@ -8,12 +8,10 @@ var builder = WebApplication.CreateBuilder(args);
 // SQL Server database (connection string from appsettings.json)
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
-// TODO (Pas 4): Ce face AddDbContext si de unde isi ia baza de date adresa (connection string)?
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
 // ASP.NET Core Identity with our user class and roles (Admin/User)
-// TODO (Pas 4): Ce adauga .AddRoles<IdentityRole>()? Fara el, rolurile Admin/User nu functioneaza.
 builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     {
         options.SignIn.RequireConfirmedAccount = false;
@@ -39,7 +37,6 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 
-// TODO (Pas 4): De ce UseAuthentication vine INAINTE de UseAuthorization? (cine esti, apoi ce ai voie)
 app.UseAuthentication(); // must come BEFORE UseAuthorization
 app.UseAuthorization();
 
@@ -54,9 +51,13 @@ app.MapRazorPages()
    .WithStaticAssets();
 
 // Create the roles (Admin/User) and the admin account at startup.
-// TODO (Pas 7): De ce avem nevoie de CreateScope aici (UserManager/DbContext au viata scurta, per cerere)?
+
 using (var scope = app.Services.CreateScope())
 {
+    // Apply any pending EF Core migrations (creates Follows, StudyGroups, Posts etc. if missing).
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.MigrateAsync();
+
     await SeedData.InitializeAsync(scope.ServiceProvider);
 }
 

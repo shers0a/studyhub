@@ -1,0 +1,26 @@
+﻿@model List<ApplicationUser>
+@{
+    ViewData["Title"] = "Search students";
+    var search = ViewBag.Search as string;
+}
+
+<h1 class="h3 mb-3">Students@(string.IsNullOrEmpty(search) ? "" : $" matching “{search}”")</h1>
+
+@if (!Model.Any())
+{
+    <p class="text-muted">No students found.</p>
+}
+
+<div class="list-group">
+    @foreach (var u in Model)
+    {
+        var name = string.IsNullOrWhiteSpace(u.DisplayName) ? u.UserName : u.DisplayName;
+        <a class="list-group-item list-group-item-action" asp-action="Details" asp-route-id="@u.Id">
+            <strong>@name</strong>
+            @if (!string.IsNullOrEmpty(u.StudyProgram))
+            {
+                <span class="text-muted small ms-2">@u.StudyProgram</span>
+            }
+        </a>
+    }
+</div>

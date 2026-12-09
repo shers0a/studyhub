@@ -2,9 +2,9 @@ namespace proiect_dotnet.Models
 {
     public class GroupMembership
     {
-        public int Id {get; set;} //primary key of the table -> the row where the request was made
+        public int Id {get; set;} 
 
-        public int GroupId {get; set;} // says which at which group is the request made
+        public int GroupId {get; set;} 
         public StudyGroup? Group {get; set;}
 
         public string UserId {get; set;} = string.Empty;

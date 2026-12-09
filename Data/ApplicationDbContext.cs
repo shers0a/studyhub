@@ -6,7 +6,6 @@ namespace proiect_dotnet.Data
 {
     // The database context. IdentityDbContext<ApplicationUser> automatically creates
     // the Identity tables (AspNetUsers, AspNetRoles, etc.) using our own user class.
-    // TODO (Pas 3): Ce tabele creeaza IdentityDbContext singur, fara sa le scrii tu?
     public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
@@ -20,12 +19,12 @@ namespace proiect_dotnet.Data
         public DbSet<GroupMessage> GroupMessages {get; set;}
         public DbSet<Post> Posts {get; set;}
         public DbSet<Comment> Comments {get; set;}
-        // TODO (Pas 3): De ce este obligatoriu base.OnModelCreating? Aici vei adauga relatiile Restrict pentru Follow/Reaction.
+        public DbSet<Follow> Follows {get; set;}
+        public DbSet<Reaction> Reactions {get; set;}
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder); // required for Identity
             
-            // Relationship configuration (Restrict) is added in the Follow/Reaction task.
             builder.Entity<GroupMembership>()
                 .HasIndex(m => new {m.GroupId, m.UserId})
                 .IsUnique();
@@ -61,6 +60,39 @@ namespace proiect_dotnet.Data
             builder.Entity<Comment>()
                 .HasOne(c => c.Post).WithMany(p => p.Comments)
                 .HasForeignKey(c => c.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // a user can follow another user only once, and never themselves
+            builder.Entity<Follow>()
+                .HasKey(f => new {f.FollowerId, f.FollowedId});
+
+            builder.Entity<Follow>()
+                .ToTable(t => t.HasCheckConstraint("CK_Follows_NoSelfFollow", "[FollowerId] <> [FollowedId]"));
+
+            builder.Entity<Follow>()
+                .HasOne(f => f.Follower).WithMany()
+                .HasForeignKey(f => f.FollowerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<Follow>()
+                .HasOne(f => f.Followed).WithMany()
+                .HasForeignKey(f => f.FollowedId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // one reaction per user per post
+            builder.Entity<Reaction>()
+                .HasIndex(r => new {r.PostId, r.UserId})
+                .IsUnique();
+
+            builder.Entity<Reaction>()
+                .HasOne(r => r.User).WithMany()
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // deleting a post deletes its reactions
+            builder.Entity<Reaction>()
+                .HasOne(r => r.Post).WithMany(p => p.Reactions)
+                .HasForeignKey(r => r.PostId)
                 .OnDelete(DeleteBehavior.Cascade);
         }
     }

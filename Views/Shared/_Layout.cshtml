@@ -29,7 +29,6 @@
                         {
                             <li class="nav-item"><a class="nav-link" asp-area="" asp-controller="Posts" asp-action="Feed">Feed</a></li>
                         }
-                        @* TODO (Pas 10): Aceasta ascunde linkul pentru non-admini. De ce nu este suficient si trebuie [Authorize] pe controller? *@
                         @if (User.IsInRole("Admin"))
                         {
                             <li class="nav-item"><a class="nav-link" asp-area="" asp-controller="Admin" asp-action="Index">Admin</a></li>
@@ -41,7 +40,6 @@
                         <button class="btn btn-light btn-sm" type="submit">Search</button>
                     </form>
 
-                    @* TODO (Pas 6): Ce face <partial>? De ce linkurile Login/Register sunt intr-un fisier separat? *@
                     <partial name="_LoginPartial" />
                 </div>
             </div>
