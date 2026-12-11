@@ -58,6 +58,9 @@ app.MapRazorPages()
 using (var scope = app.Services.CreateScope())
 {
     await SeedData.InitializeAsync(scope.ServiceProvider);
+
+    // demo data (users, study groups, posts); runs after SeedData because the users get the User role
+    await DemoData.SeedAsync(scope.ServiceProvider);
 }
 
 app.Run();
