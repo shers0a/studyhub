@@ -198,5 +198,89 @@ namespace proiect_dotnet.Controllers{
 
             return RedirectToAction(nameof(Index));
         }
+
+        // POST: /StudyGroups/Join/5 (send a join request to the moderator)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Join(int id)
+        {
+            var group = await _context.StudyGroups.FindAsync(id);
+            if (group == null)
+            {
+                return NotFound();
+            }
+
+            var userId = _userManager.GetUserId(User)!;
+
+            var membership = await _context.GroupMemberships
+                .FirstOrDefaultAsync(m => m.GroupId == id && m.UserId == userId);
+
+            if (membership == null)
+            {
+                _context.GroupMemberships.Add(new GroupMembership
+                {
+                    GroupId = id,
+                    UserId = userId,
+                    Status = MembershipStatus.PENDING
+                });
+                TempData["Message"] = "Your request was sent to the moderator.";
+            }
+            else if (membership.Status == MembershipStatus.REJECTED)
+            {
+                // asking again after a rejection reuses the same row (the (GroupId, UserId) index is unique)
+                membership.Status = MembershipStatus.PENDING;
+                membership.RequestedAt = DateTime.UtcNow;
+                TempData["Message"] = "Your request was sent again.";
+            }
+            else
+            {
+                TempData["Message"] = membership.Status == MembershipStatus.PENDING
+                    ? "You already have a pending request for this group."
+                    : "You are already a member of this group.";
+            }
+
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /StudyGroups/AcceptRequest/12 (12 = the membership id, not the group id)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> AcceptRequest(int id) => ReviewRequest(id, MembershipStatus.ACCEPTED);
+
+        // POST: /StudyGroups/RejectRequest/12
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> RejectRequest(int id) => ReviewRequest(id, MembershipStatus.REJECTED);
+
+        // shared by Accept and Reject: only the group's moderator (or an admin) can answer a pending request
+        private async Task<IActionResult> ReviewRequest(int membershipId, MembershipStatus newStatus)
+        {
+            var membership = await _context.GroupMemberships
+                .Include(m => m.Group)
+                .FirstOrDefaultAsync(m => m.Id == membershipId);
+
+            if (membership == null || membership.Group == null)
+            {
+                return NotFound();
+            }
+
+            if (!CanManage(membership.Group))
+            {
+                return Forbid();
+            }
+
+            if (membership.Status == MembershipStatus.PENDING)
+            {
+                membership.Status = newStatus;
+                await _context.SaveChangesAsync();
+                TempData["Message"] = newStatus == MembershipStatus.ACCEPTED ? "Request accepted." : "Request rejected.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = membership.GroupId });
+        }
     }
 }
