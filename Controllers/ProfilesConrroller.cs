@@ -19,7 +19,8 @@ namespace proiect_dotnet.Controllers
             _userManager = userManager;
         }
 
-        // GET: /Profiles?search=ana
+        // GET: /Profiles?search=ana   (public: also available to visitors who are not logged in)
+        [AllowAnonymous]
         public async Task<IActionResult> Index(string? search)
         {
             var currentId = _userManager.GetUserId(User);
@@ -37,7 +38,8 @@ namespace proiect_dotnet.Controllers
             return View(users);
         }
 
-        // GET: /Profiles/Details/{id}
+        // GET: /Profiles/Details/{id}   (public: also available to visitors who are not logged in)
+        [AllowAnonymous]
         public async Task<IActionResult> Details(string id)
         {
             var user = await _context.Users.FindAsync(id);

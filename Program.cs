@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +20,15 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+// Check on every request that the login is still valid, so a banned or deleted user is signed out immediately.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+    options.ValidationInterval = TimeSpan.Zero);
+
+// Account deletion + moderation (strikes, temporary ban, final deletion)
+builder.Services.AddScoped<AccountDeletionService>();
+builder.Services.AddScoped<ModerationService>();
+builder.Services.AddSingleton<ContentFilter>();
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();

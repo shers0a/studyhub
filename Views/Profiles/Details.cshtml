@@ -20,6 +20,11 @@
         {
             <a asp-controller="Profile" asp-action="Index" class="btn btn-outline-primary">This is you – view my profile</a>
         }
+        else if (User.Identity?.IsAuthenticated != true)
+        {
+            <a asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@Context.Request.Path"
+               class="btn btn-primary">Log in to follow</a>
+        }
         else if (isFollowing)
         {
             <form asp-action="Unfollow" asp-route-id="@Model.Id" method="post">
