@@ -3,7 +3,6 @@
 @inject UserManager<ApplicationUser> UserManager
 
 <ul class="navbar-nav">
-@* TODO (Pas 6): Ce este User aici si ce verifica IsSignedIn? De ce Logout este un form POST, nu un link? *@
 @if (SignInManager.IsSignedIn(User))
 {
     <li class="nav-item">

@@ -8,7 +8,6 @@ using proiect_dotnet.Models;
 namespace proiect_dotnet.Controllers
 {
     // Every action in this controller is available ONLY to users in the Admin role.
-    // TODO (Pas 10): Ce se intampla daca un utilizator obisnuit deschide /Admin? Unde altundeva se poate pune acest atribut?
     [Authorize(Roles = Roles.Admin)]
     public class AdminController : Controller
     {
@@ -53,7 +52,6 @@ namespace proiect_dotnet.Controllers
             var user = await _userManager.FindByIdAsync(id);
             if (user == null) return NotFound();
 
-            // TODO (Pas 10): De ce nu lasam adminul sa-si schimbe singur rolul?
             // An admin cannot remove their own admin role (avoids locking everyone out).
             if (user.Id == _userManager.GetUserId(User))
             {
@@ -98,7 +96,6 @@ namespace proiect_dotnet.Controllers
                 else
                     TempData["Error"] = string.Join(" ", result.Errors.Select(e => e.Description));
             }
-            // TODO (Pas 10): Cand apare aceasta exceptie? (gandeste-te la relatiile Restrict din task-ul Follow/Reaction)
             catch (DbUpdateException)
             {
                 // Later, the user may still own posts/groups (Restrict relationships).

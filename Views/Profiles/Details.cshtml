@@ -1,0 +1,36 @@
+﻿@model ApplicationUser
+@{
+    var name = string.IsNullOrWhiteSpace(Model.DisplayName) ? Model.UserName : Model.DisplayName;
+    ViewData["Title"] = name;
+    bool isMe = ViewBag.IsMe;
+    bool isFollowing = ViewBag.IsFollowing;
+}
+
+<div class="card shadow-sm mx-auto" style="max-width: 640px;">
+    <div class="card-body text-center">
+        <h2 class="h4">@name</h2>
+        @if (!string.IsNullOrEmpty(Model.StudyProgram))
+        {
+            <p class="mb-1"><strong>@Model.StudyProgram</strong></p>
+        }
+        <p class="text-muted">@ViewBag.FollowersCount followers · @ViewBag.FollowingCount following</p>
+        <p>@(string.IsNullOrWhiteSpace(Model.Bio) ? "No bio yet." : Model.Bio)</p>
+
+        @if (isMe)
+        {
+            <a asp-controller="Profile" asp-action="Index" class="btn btn-outline-primary">This is you – view my profile</a>
+        }
+        else if (isFollowing)
+        {
+            <form asp-action="Unfollow" asp-route-id="@Model.Id" method="post">
+                <button class="btn btn-outline-secondary">Unfollow</button>
+            </form>
+        }
+        else
+        {
+            <form asp-action="Follow" asp-route-id="@Model.Id" method="post">
+                <button class="btn btn-primary">Follow</button>
+            </form>
+        }
+    </div>
+</div>

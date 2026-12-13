@@ -276,6 +276,27 @@ namespace proiect_dotnet.Migrations
                     b.ToTable("Comments");
                 });
 
+            modelBuilder.Entity("proiect_dotnet.Models.Follow", b =>
+                {
+                    b.Property<string>("FollowerId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("FollowedId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("FollowerId", "FollowedId");
+
+                    b.HasIndex("FollowedId");
+
+                    b.ToTable("Follows", t =>
+                        {
+                            t.HasCheckConstraint("CK_Follows_NoSelfFollow", "[FollowerId] <> [FollowedId]");
+                        });
+                });
+
             modelBuilder.Entity("proiect_dotnet.Models.GroupMembership", b =>
                 {
                     b.Property<int>("Id")
@@ -381,6 +402,37 @@ namespace proiect_dotnet.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Posts");
+                });
+
+            modelBuilder.Entity("proiect_dotnet.Models.Reaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("PostId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("Reactions");
                 });
 
             modelBuilder.Entity("proiect_dotnet.Models.StudyGroup", b =>
@@ -490,6 +542,25 @@ namespace proiect_dotnet.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("proiect_dotnet.Models.Follow", b =>
+                {
+                    b.HasOne("proiect_dotnet.Models.ApplicationUser", "Followed")
+                        .WithMany()
+                        .HasForeignKey("FollowedId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("proiect_dotnet.Models.ApplicationUser", "Follower")
+                        .WithMany()
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Followed");
+
+                    b.Navigation("Follower");
+                });
+
             modelBuilder.Entity("proiect_dotnet.Models.GroupMembership", b =>
                 {
                     b.HasOne("proiect_dotnet.Models.StudyGroup", "Group")
@@ -539,6 +610,25 @@ namespace proiect_dotnet.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("proiect_dotnet.Models.Reaction", b =>
+                {
+                    b.HasOne("proiect_dotnet.Models.Post", "Post")
+                        .WithMany("Reactions")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("proiect_dotnet.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("proiect_dotnet.Models.StudyGroup", b =>
                 {
                     b.HasOne("proiect_dotnet.Models.ApplicationUser", "Moderator")
@@ -553,6 +643,8 @@ namespace proiect_dotnet.Migrations
             modelBuilder.Entity("proiect_dotnet.Models.Post", b =>
                 {
                     b.Navigation("Comments");
+
+                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("proiect_dotnet.Models.StudyGroup", b =>

@@ -6,7 +6,6 @@ using proiect_dotnet.Models;
 namespace proiect_dotnet.Controllers
 {
     // Only logged-in users can see and edit their profile.
-    // TODO (Pas 9): Ce se intampla daca un utilizator nelogat deschide /Profile?
     [Authorize]
     public class ProfileController : Controller
     {
@@ -48,14 +47,12 @@ namespace proiect_dotnet.Controllers
 
         // POST: /Profile/Edit
         [HttpPost]
-        // TODO (Pas 9): Ce atac previne acest atribut (CSRF) si de ce se pune pe actiunile POST?
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(ProfileViewModel model)
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return NotFound();
 
-            // TODO (Pas 9): De ce validam poza (extensie, dimensiune) si pe server, nu doar in browser?
             // Server-side validation of the uploaded picture.
             if (model.AvatarFile != null)
             {
@@ -75,7 +72,6 @@ namespace proiect_dotnet.Controllers
             if (model.AvatarFile != null)
             {
                 var extension = Path.GetExtension(model.AvatarFile.FileName).ToLowerInvariant();
-                // TODO (Pas 9): De ce numele fisierului este un Guid, iar in baza salvam doar calea?
                 var fileName = $"{Guid.NewGuid()}{extension}"; // unique name, avoids overwriting
                 var folder = Path.Combine(_environment.WebRootPath, "uploads", "avatars");
                 Directory.CreateDirectory(folder);

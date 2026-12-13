@@ -22,7 +22,6 @@ namespace proiect_dotnet.Areas.Identity.Pages.Account
             _signInManager = signInManager;
         }
 
-        // TODO (Pas 8): Ce face [BindProperty]? Cum ajung datele din formular in Input?
         [BindProperty]
         public InputModel Input { get; set; } = new();
 
@@ -61,7 +60,6 @@ namespace proiect_dotnet.Areas.Identity.Pages.Account
         {
             returnUrl ??= Url.Content("~/");
 
-            // TODO (Pas 8): Aceasta este validarea pe SERVER. De ce nu este suficient sa validezi doar in browser?
             if (!ModelState.IsValid)
             {
                 return Page();
@@ -78,7 +76,6 @@ namespace proiect_dotnet.Areas.Identity.Pages.Account
             var result = await _userManager.CreateAsync(user, Input.Password);
             if (result.Succeeded)
             {
-                // TODO (Pas 8): Aici primeste fiecare cont nou rolul User. Ce s-ar intampla fara aceasta linie?
                 await _userManager.AddToRoleAsync(user, Roles.User);
                 await _signInManager.SignInAsync(user, isPersistent: false);
                 return LocalRedirect(returnUrl);
