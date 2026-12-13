@@ -1,0 +1,56 @@
+@model StudyGroup
+@{
+    ViewData["Title"] = Model.Name;
+    var members = Model.Memberships
+        .Where(m => m.Status == MembershipStatus.ACCEPTED)
+        .OrderBy(m => m.User?.DisplayName)
+        .ToList();
+}
+
+<a class="text-decoration-none" asp-action="Index">← All groups</a>
+
+<div class="row g-4 mt-1">
+    <div class="col-lg-8">
+        <span class="badge bg-primary-subtle text-primary-emphasis mb-2">@Model.Subject</span>
+        <h1 class="mb-2">@Model.Name</h1>
+        <p class="text-muted small mb-4">
+            Moderator: <strong>@Model.Moderator?.DisplayName</strong> ·
+            created on @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
+        </p>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">About this group</h5>
+                <p class="card-text">@Model.Description</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <strong>Members</strong>
+                <span class="badge bg-secondary ms-1">@members.Count</span>
+            </div>
+            @if (members.Any())
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var membership in members)
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            @membership.User?.DisplayName
+                            @if (membership.UserId == Model.ModeratorId)
+                            {
+                                <span class="badge bg-primary">Moderator</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <div class="card-body text-muted">No members yet.</div>
+            }
+        </div>
+    </div>
+</div>
