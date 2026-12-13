@@ -1,0 +1,24 @@
+@model StudyGroupFormViewModel
+@{
+    ViewData["Title"] = "Create a study group";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <a class="text-decoration-none" asp-action="Index">← All groups</a>
+        <h1 class="mt-2 mb-4">Create a study group</h1>
+
+        <form asp-action="Create" method="post" class="card card-body shadow-sm">
+            <partial name="_GroupFormFields" model="Model" />
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Create group</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

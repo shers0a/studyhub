@@ -1,6 +1,10 @@
 @model StudyGroup
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<ApplicationUser> UserManager
 @{
     ViewData["Title"] = Model.Name;
+    // only hides the buttons; the real check is CanManage in the controller
+    var canManage = Model.ModeratorId == UserManager.GetUserId(User) || User.IsInRole("Admin");
     var members = Model.Memberships
         .Where(m => m.Status == MembershipStatus.ACCEPTED)
         .OrderBy(m => m.User?.DisplayName)
@@ -17,6 +21,14 @@
             Moderator: <strong>@Model.Moderator?.DisplayName</strong> ·
             created on @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
         </p>
+
+        @if (canManage)
+        {
+            <div class="d-flex gap-2 mb-4">
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary btn-sm">Edit</a>
+                <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-outline-danger btn-sm">Delete</a>
+            </div>
+        }
 
         <div class="card shadow-sm">
             <div class="card-body">
