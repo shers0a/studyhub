@@ -1,0 +1,23 @@
+@model StudyGroupFormViewModel
+
+@* The fields shared by the Create and Edit forms. *@
+
+<div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" placeholder="e.g. Baze de date – pregătire examen" />
+    <span asp-validation-for="Name" class="text-danger small"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="Subject" class="form-label"></label>
+    <input asp-for="Subject" class="form-control" placeholder="e.g. Baze de date" />
+    <span asp-validation-for="Subject" class="text-danger small"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="Description" class="form-label"></label>
+    <textarea asp-for="Description" class="form-control" rows="4" placeholder="What will the group prepare for?"></textarea>
+    <span asp-validation-for="Description" class="text-danger small"></span>
+</div>
