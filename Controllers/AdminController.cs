@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Controllers
 {
@@ -12,10 +13,20 @@ namespace proiect_dotnet.Controllers
     public class AdminController : Controller
     {
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly ApplicationDbContext _db;
+        private readonly AccountDeletionService _deletion;
+        private readonly ModerationService _moderation;
 
-        public AdminController(UserManager<ApplicationUser> userManager)
+        public AdminController(
+            UserManager<ApplicationUser> userManager,
+            ApplicationDbContext db,
+            AccountDeletionService deletion,
+            ModerationService moderation)
         {
             _userManager = userManager;
+            _db = db;
+            _deletion = deletion;
+            _moderation = moderation;
         }
 
         // GET: /Admin  (dashboard)
@@ -38,7 +49,10 @@ namespace proiect_dotnet.Controllers
                     DisplayName = string.IsNullOrWhiteSpace(user.DisplayName) ? "(no name)" : user.DisplayName,
                     Email = user.Email ?? string.Empty,
                     CreatedAt = user.CreatedAt,
-                    IsAdmin = await _userManager.IsInRoleAsync(user, Roles.Admin)
+                    IsAdmin = await _userManager.IsInRoleAsync(user, Roles.Admin),
+                    ViolationCount = user.ViolationCount,
+                    TimesBanned = user.TimesBanned,
+                    BannedUntil = user.LockoutEnd > DateTimeOffset.UtcNow ? user.LockoutEnd : null
                 });
             }
             return View(rows);
@@ -88,20 +102,53 @@ namespace proiect_dotnet.Controllers
                 return RedirectToAction(nameof(Users));
             }
 
+            var email = user.Email;
             try
             {
-                var result = await _userManager.DeleteAsync(user);
+                // Deletes the account and all its data. Chat messages stay, shown as "This account has been deleted".
+                var result = await _deletion.DeleteAccountAsync(user);
                 if (result.Succeeded)
-                    TempData["Success"] = $"User {user.Email} was deleted.";
+                    TempData["Success"] = $"User {email} was deleted.";
                 else
                     TempData["Error"] = string.Join(" ", result.Errors.Select(e => e.Description));
             }
             catch (DbUpdateException)
             {
-                // Later, the user may still own posts/groups (Restrict relationships).
-                TempData["Error"] = "This user still has related data (posts, comments or groups) and cannot be deleted yet.";
+                TempData["Error"] = "The user could not be deleted because of a database error. Nothing was changed.";
             }
             return RedirectToAction(nameof(Users));
+        }
+
+        // POST: /Admin/RemovePost/5
+        // Takes an inappropriate post down and gives its author a violation
+        // (3 violations = temporary ban; one more after the ban = account deleted).
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemovePost(int id, string? returnUrl)
+        {
+            var post = await _db.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
+
+            var author = await _userManager.FindByIdAsync(post.UserId);
+
+            _deletion.DeleteUploadedFile(post.ImagePath);
+            _deletion.DeleteUploadedFile(post.VideoPath);
+            _db.Posts.Remove(post);   // its comments and reactions are deleted with it
+            await _db.SaveChangesAsync();
+
+            if (author == null)
+            {
+                TempData["Success"] = "Post removed.";
+            }
+            else
+            {
+                var result = await _moderation.RegisterViolationAsync(author);
+                TempData["Success"] = result.AdminMessage;
+            }
+
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return Redirect(returnUrl);
+            return RedirectToAction(nameof(Index));
         }
     }
 }

@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using proiect_dotnet.Data;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Controllers
 {
@@ -13,11 +15,19 @@ namespace proiect_dotnet.Controllers
         private const long MaxAvatarSize = 2 * 1024 * 1024; // 2 MB
 
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly SignInManager<ApplicationUser> _signInManager;
+        private readonly AccountDeletionService _deletion;
         private readonly IWebHostEnvironment _environment;
 
-        public ProfileController(UserManager<ApplicationUser> userManager, IWebHostEnvironment environment)
+        public ProfileController(
+            UserManager<ApplicationUser> userManager,
+            SignInManager<ApplicationUser> signInManager,
+            AccountDeletionService deletion,
+            IWebHostEnvironment environment)
         {
             _userManager = userManager;
+            _signInManager = signInManager;
+            _deletion = deletion;
             _environment = environment;
         }
 
@@ -98,6 +108,40 @@ namespace proiect_dotnet.Controllers
 
             TempData["Success"] = "Profile updated successfully.";
             return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /Profile/DeleteAccount  - the user deletes his own account and ALL his data.
+        // His chat messages stay in the groups, shown as "This account has been deleted".
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteAccount(string? password)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return NotFound();
+
+            // Admins are not deleted from here (the site must always keep an administrator).
+            if (await _userManager.IsInRoleAsync(user, Roles.Admin))
+            {
+                TempData["Error"] = "Administrator accounts cannot be deleted from the profile page.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (string.IsNullOrEmpty(password) || !await _userManager.CheckPasswordAsync(user, password))
+            {
+                TempData["Error"] = "Wrong password. Your account was not deleted.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var result = await _deletion.DeleteAccountAsync(user);
+            if (!result.Succeeded)
+            {
+                TempData["Error"] = string.Join(" ", result.Errors.Select(e => e.Description));
+                return RedirectToAction(nameof(Index));
+            }
+
+            await _signInManager.SignOutAsync();
+            TempData["Success"] = "Your account and your data were deleted.";
+            return RedirectToAction("Index", "Home");
         }
     }
 }

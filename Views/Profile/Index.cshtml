@@ -8,6 +8,10 @@
 {
     <div class="alert alert-success">@TempData["Success"]</div>
 }
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
 
 <div class="card shadow-sm mx-auto" style="max-width: 640px;">
     <div class="card-body text-center">
@@ -41,3 +45,23 @@
         <a asp-action="Edit" class="btn btn-primary">Edit profile</a>
     </div>
 </div>
+
+@if (!User.IsInRole("Admin"))
+{
+    <div class="card border-danger shadow-sm mx-auto mt-4" style="max-width: 640px;">
+        <div class="card-body">
+            <h3 class="h6 text-danger">Delete my account</h3>
+            <p class="small text-muted mb-2">
+                This permanently deletes your account, your posts, comments and group memberships.
+                Messages you wrote in group chats stay there, shown as "This account has been deleted".
+                This cannot be undone.
+            </p>
+            <form asp-action="DeleteAccount" method="post" class="d-flex gap-2 flex-wrap"
+                  onsubmit="return confirm('Delete your account permanently? This cannot be undone.');">
+                <input type="password" name="password" class="form-control form-control-sm w-auto"
+                       placeholder="Your password" autocomplete="current-password" required />
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete my account</button>
+            </form>
+        </div>
+    </div>
+}

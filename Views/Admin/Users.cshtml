@@ -21,6 +21,7 @@
             <th>Email</th>
             <th>Joined</th>
             <th>Role</th>
+            <th>Moderation</th>
             <th class="text-end">Actions</th>
         </tr>
     </thead>
@@ -41,6 +42,20 @@
                     <span class="badge bg-secondary">User</span>
                 }
             </td>
+            <td>
+                @if (user.BannedUntil != null)
+                {
+                    <span class="badge bg-warning text-dark">Banned until @user.BannedUntil.Value.LocalDateTime.ToString("dd MMM yyyy HH:mm")</span>
+                }
+                else if (user.ViolationCount > 0)
+                {
+                    <span class="text-muted small">@user.ViolationCount of 3 violations</span>
+                }
+                @if (user.TimesBanned > 0 && user.BannedUntil == null)
+                {
+                    <span class="badge bg-secondary" title="The next violation deletes the account">Banned before</span>
+                }
+            </td>
             <td class="text-end">
                 <form asp-action="ToggleAdmin" asp-route-id="@user.Id" method="post" class="d-inline">
                     <button type="submit" class="btn btn-sm btn-outline-primary">
@@ -48,7 +63,7 @@
                     </button>
                 </form>
                 <form asp-action="DeleteUser" asp-route-id="@user.Id" method="post" class="d-inline"
-                      onsubmit="return confirm('Delete this user permanently?');">
+                      onsubmit="return confirm('Delete this account permanently? Their posts, comments and memberships are deleted. Their chat messages stay, shown as \'This account has been deleted\'.');">
                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                 </form>
             </td>
