@@ -1,0 +1,34 @@
+@model Post
+@{
+    ViewData["Title"] = Model.Title;
+}
+
+<a class="text-decoration-none" asp-action="Index">← All materials</a>
+
+<div class="row justify-content-center mt-1">
+    <div class="col-lg-9">
+        <span class="badge bg-primary-subtle text-primary-emphasis mb-2">@Model.Subject</span>
+        <h1 class="mb-2">@Model.Title</h1>
+        <p class="text-muted small mb-4">
+            Posted by <strong>@Model.User?.DisplayName</strong> ·
+            @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
+        </p>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                @if (!string.IsNullOrEmpty(Model.ImagePath))
+                {
+                    <img src="@Model.ImagePath" class="img-fluid rounded mb-3" alt="@Model.Title" />
+                }
+
+                @if (!string.IsNullOrEmpty(Model.TextContent))
+                {
+                    @* pre-line keeps the line breaks the author typed *@
+                    <div class="card-text" style="white-space: pre-line">@Model.TextContent</div>
+                }
+            </div>
+        </div>
+
+        <p class="text-muted small mt-3">@Model.Comments.Count comments</p>
+    </div>
+</div>

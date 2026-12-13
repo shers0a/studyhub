@@ -1,0 +1,25 @@
+@model StudyGroupFormViewModel
+@{
+    ViewData["Title"] = "Edit group";
+    var groupId = ViewData["GroupId"];
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <a class="text-decoration-none" asp-action="Details" asp-route-id="@groupId">← Back to the group</a>
+        <h1 class="mt-2 mb-4">Edit group</h1>
+
+        <form asp-action="Edit" asp-route-id="@groupId" method="post" class="card card-body shadow-sm">
+            <partial name="_GroupFormFields" model="Model" />
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Save changes</button>
+                <a asp-action="Details" asp-route-id="@groupId" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
