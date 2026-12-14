@@ -82,21 +82,40 @@
             <p class="small text-muted"><a asp-area="Identity" asp-page="/Account/Login">Log in</a> to comment.</p>
         }
 
-        @foreach (var c in Model.Comments.OrderBy(c => c.CreatedAt))
+        @* newest comments first *@
+        @foreach (var c in Model.Comments.OrderByDescending(c => c.CreatedAt))
         {
+            var isMine = myId != null && c.UserId == myId;
             <div class="border rounded p-2 mb-2">
                 <div class="d-flex justify-content-between">
                     <span class="small"><strong>@(c.User?.DisplayName ?? c.User?.UserName)</strong>
                         <span class="text-muted">· @c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span></span>
-                    @if (myId != null && (c.UserId == myId || User.IsInRole("Admin")))
-                    {
-                        <form asp-action="DeleteComment" asp-route-id="@c.Id" method="post" class="m-0"
-                              onsubmit="return confirm('Delete this comment?');">
-                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
-                        </form>
-                    }
+                    <div class="d-flex gap-2">
+                        @if (isMine)
+                        {
+                            @* opens the edit form under the comment (Bootstrap collapse) *@
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    data-bs-toggle="collapse" data-bs-target="#edit-comment-@c.Id">Edit</button>
+                        }
+                        @if (isMine || User.IsInRole("Admin"))
+                        {
+                            <form asp-action="DeleteComment" asp-route-id="@c.Id" method="post" class="m-0"
+                                  onsubmit="return confirm('Delete this comment?');">
+                                <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
+                            </form>
+                        }
+                    </div>
                 </div>
                 <div style="white-space: pre-line">@c.Content</div>
+                @if (isMine)
+                {
+                    <form asp-action="EditComment" asp-route-id="@c.Id" method="post" class="collapse mt-2" id="edit-comment-@c.Id">
+                        <textarea name="content" class="form-control mb-2" rows="2" maxlength="1000" required>@c.Content</textarea>
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm"
+                                data-bs-toggle="collapse" data-bs-target="#edit-comment-@c.Id">Cancel</button>
+                    </form>
+                }
             </div>
         }
     </div>

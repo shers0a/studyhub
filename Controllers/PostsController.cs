@@ -175,6 +175,41 @@ namespace proiect_dotnet.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        // POST: /Posts/EditComment/5  (only the author of the comment can edit it)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditComment(int id, string? content)
+        {
+            var comment = await _context.Comments.FirstOrDefaultAsync(c => c.Id == id);
+            if (comment == null) return NotFound();
+
+            // checked on the server: hiding the button in the page is not enough
+            if (comment.UserId != _userManager.GetUserId(User))
+                return Forbid();
+
+            content = content?.Trim();
+            if (string.IsNullOrEmpty(content))
+            {
+                TempData["CommentError"] = "A comment cannot be empty.";
+            }
+            else if (content.Length > 1000)
+            {
+                TempData["CommentError"] = "A comment can have at most 1000 characters.";
+            }
+            else if (_filter.IsInappropriate(content))
+            {
+                TempData["CommentError"] = "Your comment contains words that are not allowed on StudyHub.";
+            }
+            else
+            {
+                comment.Content = content;
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), new { id = comment.PostId });
+        }
+
         // POST: /Posts/DeleteComment/5  (the author of the comment or an admin)
         [HttpPost]
         [Authorize]
