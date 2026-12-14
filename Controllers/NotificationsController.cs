@@ -29,8 +29,12 @@ namespace proiect_dotnet.Controllers
                 .Take(50)
                 .ToListAsync();
 
-            ViewBag.PendingRequests = await _context.Follows
-                .CountAsync(f => f.FollowedId == userId && f.Status == FollowStatus.Pending);
+            // follow requests are shown at the top, with Accept / Decline buttons
+            ViewBag.Requests = await _context.Follows
+                .Include(f => f.Follower)
+                .Where(f => f.FollowedId == userId && f.Status == FollowStatus.Pending)
+                .OrderByDescending(f => f.CreatedAt)
+                .ToListAsync();
 
             // The view needs to know which ones were unread, so copy that before saving.
             ViewBag.UnreadIds = list.Where(n => !n.IsRead).Select(n => n.Id).ToHashSet();
@@ -38,6 +42,8 @@ namespace proiect_dotnet.Controllers
             foreach (var n in list.Where(n => !n.IsRead)) n.IsRead = true;
             await _context.SaveChangesAsync();
 
+            // the "wants to follow you" ones are already shown as requests with buttons
+            list = list.Where(n => !n.Message.EndsWith("wants to follow you.")).ToList();
             return View(list);
         }
 

@@ -13,16 +13,34 @@ namespace proiect_dotnet.Data
             var configuration = services.GetRequiredService<IConfiguration>();
             var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DemoData");
 
-            if( await db.StudyGroups.AnyAsync())
+            // the demo users' password comes from User Secrets, not from the code
+            // (falls back to SeedUser:Password, the standard test user's password)
+            var password = configuration["SeedUsers:Password"] ?? configuration["SeedUser:Password"];
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                logger.LogWarning("SeedUsers:Password is not configured. Demo data was not created.");
+                return;
+            }
+
+            // The team's accounts: created if they are missing, also when the demo data below already exists.
+            await CreateUserAsync(userManager, "laura@test.com", "Laura Popovici",
+                "Informatică", "Studentă la Calculatoare, lucrez la StudyHub.", password, 2, logger);
+            await CreateUserAsync(userManager, "ion@test.com", "Ion Marin",
+                "Informatică", "Mă pregătesc pentru examenul de structuri de date.", password, 2, logger);
+            await CreateUserAsync(userManager, "maria@test.com", "Maria Dobre",
+                "Informatică", "Îmi place să explic matematica colegilor.", password, 1, logger);
+            await CreateUserAsync(userManager, "gigel@test.com", "Gigel Popescu",
+                "Informatică", "Programare web și baze de date.", password, 2, logger);
+
+            // The demo groups and posts are created only when SeedUsers:DemoContent is true in User Secrets
+            // (off by default, until the materials and study groups features are finished).
+            if (!configuration.GetValue("SeedUsers:DemoContent", false))
             {
                 return;
             }
 
-            // the demo users' password comes from User Secrets, not from the code
-            var password = configuration["SeedUsers:Password"];
-            if (string.IsNullOrWhiteSpace(password))
+            if( await db.StudyGroups.AnyAsync())
             {
-                logger.LogWarning("SeedUsers:Password is not configured. Demo data was not created.");
                 return;
             }
 
@@ -44,7 +62,7 @@ namespace proiect_dotnet.Data
             var databases = new StudyGroup
             {
                 Name = "Baze de date – pregătire examen",
-                Description = "Recapitulăm SQL, normalizarea și tranzacțiile înainte de examen.",
+                Description = "Recapitulăm SQL, modelarea datelor și tranzacțiile înainte de examen.",
                 Subject = "Baze de date",
                 CreatedAt = DateTime.UtcNow.AddDays(-10),
                 Moderator = maria,
@@ -100,14 +118,27 @@ namespace proiect_dotnet.Data
             db.Posts.AddRange(
                 new Post
                 {
-                    Title = "Rezumat: formele normale (1NF, 2NF, 3NF)",
+                    Title = "Rezumat: modelarea datelor (entități, atribute, relații)",
                     Subject = "Baze de date",
-                    TextContent = "1NF: valori atomice. 2NF: fără dependențe parțiale de cheie. 3NF: fără dependențe tranzitive. Exemplu complet în comentarii.",
+                    TextContent = "Entitate = obiect din problemă (devine tabelă); atribut = proprietate a entității. Relații: 1:1, 1:N și N:M (rezolvată cu o tabelă de legătură). Cheia primară identifică rândul, cheia străină face legătura între tabele. Exemplu în schema din postarea următoare.",
                     CreatedAt = DateTime.UtcNow.AddDays(-5),
                     User = maria,
                     Comments =
                     {
-                        new Comment { User = andrei, Content = "Foarte clar, mersi! Poți pune și un exemplu pentru BCNF?", CreatedAt = DateTime.UtcNow.AddDays(-4) }
+                        new Comment { User = andrei, Content = "Foarte clar, mersi! Poți pune și un exemplu cu o relație N:M?", CreatedAt = DateTime.UtcNow.AddDays(-4) }
+                    }
+                },
+                new Post
+                {
+                    Title = "Schemă: diagrama entitate-relație (Student – Înscriere – Curs)",
+                    Subject = "Baze de date",
+                    TextContent = "Un student se poate înscrie la mai multe cursuri, iar un curs are mai mulți studenți: relația se rezolvă prin tabela Înscriere.",
+                    ImagePath = "/demo/modelare-date.png", // the picture is in wwwroot/demo (committed in Git, unlike wwwroot/uploads)
+                    CreatedAt = DateTime.UtcNow.AddDays(-4).AddHours(-3),
+                    User = maria,
+                    Comments =
+                    {
+                        new Comment { User = ioana, Content = "Schema ajută mult, mulțumesc!", CreatedAt = DateTime.UtcNow.AddDays(-3).AddHours(-20) }
                     }
                 },
                 new Post
@@ -241,7 +272,7 @@ namespace proiect_dotnet.Data
 
         // returns the existing user, or creates it with the User role; returns null if creation fails
         private static async Task<ApplicationUser?> CreateUserAsync(UserManager<ApplicationUser> userManager,
-            string email, string displayName, string studyProgram, string bio, string password)
+            string email, string displayName, string studyProgram, string bio, string password, int? studyYear = null, ILogger? logger = null)
         {
             var user = await userManager.FindByEmailAsync(email);
             if (user != null)
@@ -256,12 +287,16 @@ namespace proiect_dotnet.Data
                 EmailConfirmed = true,
                 DisplayName = displayName,
                 StudyProgram = studyProgram,
+                StudyYear = studyYear,
                 Bio = bio
             };
 
             var result = await userManager.CreateAsync(user, password);
             if (!result.Succeeded)
             {
+                // e.g. the password does not meet the Identity rules (digit, upper and lower case letter, symbol)
+                logger?.LogError("Could not create {Email}: {Errors}", email,
+                    string.Join("; ", result.Errors.Select(e => e.Description)));
                 return null;
             }
 

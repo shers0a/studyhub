@@ -197,7 +197,8 @@ namespace proiect_dotnet.Controllers
         public async Task<IActionResult> React(int id, ReactionType type)
         {
             if (!Enum.IsDefined(type)) return BadRequest();
-            if (!await _context.Posts.AnyAsync(p => p.Id == id)) return NotFound();
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
 
             var userId = _userManager.GetUserId(User)!;
             var reaction = await _context.Reactions
@@ -206,6 +207,19 @@ namespace proiect_dotnet.Controllers
             if (reaction == null)
             {
                 _context.Reactions.Add(new Reaction { PostId = id, UserId = userId, Type = type });
+
+                // the author is told about the FIRST reaction of a user (not when it is changed or removed)
+                if (post.UserId != userId)
+                {
+                    var me = await _userManager.GetUserAsync(User);
+                    _context.Notifications.Add(new Notification
+                    {
+                        UserId = post.UserId,
+                        ActorId = userId,
+                        Message = $"{me.ShownName()} reacted {type.Emoji()} to your post “{post.Title}”.",
+                        Url = Url.Action(nameof(Details), "Posts", new { id })
+                    });
+                }
             }
             else if (reaction.Type == type)
             {
@@ -226,7 +240,8 @@ namespace proiect_dotnet.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddComment(int id, string? content)
         {
-            if (!await _context.Posts.AnyAsync(p => p.Id == id)) return NotFound();
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
 
             content = content?.Trim();
             if (string.IsNullOrEmpty(content))
@@ -243,7 +258,21 @@ namespace proiect_dotnet.Controllers
             }
             else
             {
-                _context.Comments.Add(new Comment { PostId = id, UserId = _userManager.GetUserId(User)!, Content = content });
+                var userId = _userManager.GetUserId(User)!;
+                _context.Comments.Add(new Comment { PostId = id, UserId = userId, Content = content });
+
+                // tell the author of the post (not when he comments on his own post)
+                if (post.UserId != userId)
+                {
+                    var me = await _userManager.GetUserAsync(User);
+                    _context.Notifications.Add(new Notification
+                    {
+                        UserId = post.UserId,
+                        ActorId = userId,
+                        Message = $"{me.ShownName()} commented on your post “{post.Title}”.",
+                        Url = Url.Action(nameof(Details), "Posts", new { id })
+                    });
+                }
                 await _context.SaveChangesAsync();
             }
 

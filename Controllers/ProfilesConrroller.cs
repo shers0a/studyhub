@@ -88,6 +88,19 @@ namespace proiect_dotnet.Controllers
                 .FirstOrDefaultAsync(f => f.FollowerId == currentId && f.FollowedId == id);
             ViewBag.IsFollowing = myFollow?.Status == FollowStatus.Accepted;
             ViewBag.IsPending = myFollow?.Status == FollowStatus.Pending;
+            // Full profile (details + posts): everybody for a public profile; for a private one only its
+            // owner and the users whose follow request was accepted. Everybody else sees name, description, picture.
+            var canViewFull = !user.IsPrivate || currentId == id || myFollow?.Status == FollowStatus.Accepted;
+            ViewBag.CanViewFull = canViewFull;
+            if (canViewFull)
+            {
+                ViewBag.Posts = await _context.Posts
+                    .Include(p => p.Comments)
+                    .Include(p => p.Reactions)
+                    .Where(p => p.UserId == id)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .ToListAsync();
+            }
             ViewBag.FollowersCount = await _context.Follows
                 .CountAsync(f => f.FollowedId == id && f.Status == FollowStatus.Accepted);
             ViewBag.FollowingCount = await _context.Follows
@@ -116,6 +129,7 @@ namespace proiect_dotnet.Controllers
                     _context.Notifications.Add(new Notification
                     {
                         UserId = id,
+                        ActorId = currentId,
                         Message = $"{myName} wants to follow you.",
                         Url = Url.Action(nameof(Requests), "Profiles")
                     });
@@ -126,6 +140,7 @@ namespace proiect_dotnet.Controllers
                     _context.Notifications.Add(new Notification
                     {
                         UserId = id,
+                        ActorId = currentId,
                         Message = $"{myName} started following you.",
                         Url = Url.Action(nameof(Details), "Profiles", new { id = currentId })
                     });
@@ -149,29 +164,46 @@ namespace proiect_dotnet.Controllers
 
         // POST: /Profiles/AcceptRequest?followerId=...
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> AcceptRequest(string followerId)
+        public async Task<IActionResult> AcceptRequest(string followerId, string? returnTo)
         {
             var currentId = _userManager.GetUserId(User)!;
             var follow = await _context.Follows.FirstOrDefaultAsync(f =>
                 f.FollowerId == followerId && f.FollowedId == currentId && f.Status == FollowStatus.Pending);
-            if (follow == null) return RedirectToAction(nameof(Requests));
+            if (follow == null) return BackFromRequest(returnTo);
 
             follow.Status = FollowStatus.Accepted;
+            await RemoveRequestNotificationAsync(currentId, followerId);
             var me = await _userManager.GetUserAsync(User);
             var myName = string.IsNullOrWhiteSpace(me?.DisplayName) ? me?.UserName : me!.DisplayName;
             _context.Notifications.Add(new Notification
             {
                 UserId = followerId,
+                ActorId = currentId,
                 Message = $"{myName} accepted your follow request.",
                 Url = Url.Action(nameof(Details), "Profiles", new { id = currentId })
             });
             await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Requests));
+            return BackFromRequest(returnTo);
+        }
+
+        // after answering a request: back to the notifications page (if it came from there) or to the requests page
+        private IActionResult BackFromRequest(string? returnTo) =>
+            returnTo == "notifications"
+                ? RedirectToAction("Index", "Notifications")
+                : RedirectToAction(nameof(Requests));
+
+        // the "X wants to follow you" notification is not needed anymore once the request is answered
+        private async Task RemoveRequestNotificationAsync(string ownerId, string followerId)
+        {
+            var old = await _context.Notifications
+                .Where(n => n.UserId == ownerId && n.ActorId == followerId && n.Message.EndsWith("wants to follow you."))
+                .ToListAsync();
+            _context.Notifications.RemoveRange(old);
         }
 
         // POST: /Profiles/DeclineRequest?followerId=...  (the requester is not notified)
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeclineRequest(string followerId)
+        public async Task<IActionResult> DeclineRequest(string followerId, string? returnTo)
         {
             var currentId = _userManager.GetUserId(User)!;
             var follow = await _context.Follows.FirstOrDefaultAsync(f =>
@@ -179,9 +211,10 @@ namespace proiect_dotnet.Controllers
             if (follow != null)
             {
                 _context.Follows.Remove(follow);
+                await RemoveRequestNotificationAsync(currentId, followerId);
                 await _context.SaveChangesAsync();
             }
-            return RedirectToAction(nameof(Requests));
+            return BackFromRequest(returnTo);
         }
 
         [HttpPost, ValidateAntiForgeryToken]
