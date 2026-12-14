@@ -11,6 +11,11 @@
     }
 </div>
 
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
 @if (!Model.Any())
 {
     <p class="text-muted">There are no posts yet.</p>
