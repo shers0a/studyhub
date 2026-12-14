@@ -1,0 +1,32 @@
+﻿@model IEnumerable<Post>
+@{
+    ViewData["Title"] = "My feed";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="mb-0">My Feed</h1>
+    <a asp-action="Create" class="btn btn-primary">+ New post</a>
+</div>
+
+@if (ViewBag.FollowingCount == 0)
+{
+    <div class="alert alert-info">
+        You don't follow anyone yet. Search for students and follow them to see their posts here.
+        <a asp-controller="Profiles" asp-action="Index" class="alert-link">Find students</a>
+    </div>
+}
+else if (!Model.Any())
+{
+    <p class="text-muted">The people you follow haven't posted anything yet.</p>
+}
+else
+{
+    <p class="text-muted">Posts from the people you follow, newest first.</p>
+}
+
+<div class="row g-4">
+    @foreach (var post in Model)
+    {
+        <partial name="_PostCard" model="post" />
+    }
+</div>
