@@ -9,10 +9,32 @@
     <div class="col-lg-9">
         <span class="badge bg-primary-subtle text-primary-emphasis mb-2">@Model.Subject</span>
         <h1 class="mb-2">@Model.Title</h1>
-        <p class="text-muted small mb-4">
-            Posted by <strong>@Model.User?.DisplayName</strong> ·
-            @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
-        </p>
+        @{
+            var myId = User.Identity?.IsAuthenticated == true
+                ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                : null;
+            var myReaction = myId == null ? null : Model.Reactions.FirstOrDefault(r => r.UserId == myId)?.Type;
+        }
+        <div class="d-flex justify-content-between align-items-start mb-4">
+            <p class="text-muted small mb-0">
+                Posted by <strong>@Model.User?.DisplayName</strong> ·
+                @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
+            </p>
+            @* edit: only the author; delete: the author or an admin (checked again on the server) *@
+            <div class="d-flex gap-2">
+                @if (myId != null && Model.UserId == myId)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                }
+                @if (myId != null && (Model.UserId == myId || User.IsInRole("Admin")))
+                {
+                    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="m-0"
+                          onsubmit="return confirm('Delete this post? Its comments and reactions are deleted too.');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                }
+            </div>
+        </div>
 
         <div class="card shadow-sm">
             <div class="card-body">
@@ -29,12 +51,6 @@
             </div>
         </div>
 
-        @{
-            var myId = User.Identity?.IsAuthenticated == true
-                ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                : null;
-            var myReaction = myId == null ? null : Model.Reactions.FirstOrDefault(r => r.UserId == myId)?.Type;
-        }
         <div class="d-flex flex-wrap gap-2 mt-3">
             @foreach (var type in Enum.GetValues<ReactionType>())
             {

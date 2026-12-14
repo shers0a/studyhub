@@ -77,19 +77,7 @@ namespace proiect_dotnet.Controllers
                 ModelState.AddModelError(string.Empty, "Add some text or an image to your post.");
             }
 
-            // the image is checked on the server too: the browser check can be skipped
-            if (model.Image != null)
-            {
-                var extension = Path.GetExtension(model.Image.FileName).ToLowerInvariant();
-                if (!AllowedImageExtensions.Contains(extension))
-                {
-                    ModelState.AddModelError(nameof(model.Image), "Allowed images: .jpg, .jpeg, .png, .webp, .gif.");
-                }
-                else if (model.Image.Length > MaxImageSize)
-                {
-                    ModelState.AddModelError(nameof(model.Image), "The image can be at most 5 MB.");
-                }
-            }
+            ValidateImage(model);
 
             if (!ModelState.IsValid)
             {
@@ -113,6 +101,87 @@ namespace proiect_dotnet.Controllers
             await _context.SaveChangesAsync();
 
             return RedirectToAction(nameof(Details), new { id = post.Id });
+        }
+
+        // GET: /Posts/Edit/5  (only the author)
+        [Authorize]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
+            if (post.UserId != _userManager.GetUserId(User)) return Forbid();
+
+            var model = new PostFormViewModel
+            {
+                Id = post.Id,
+                Title = post.Title,
+                Subject = post.Subject,
+                TextContent = post.TextContent,
+                CurrentImagePath = post.ImagePath
+            };
+            return View(model);
+        }
+
+        // POST: /Posts/Edit/5  (only the author)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, PostFormViewModel model)
+        {
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
+            // checked on the server: hiding the button in the page is not enough
+            if (post.UserId != _userManager.GetUserId(User)) return Forbid();
+
+            // the current image always comes from the database, never from the form
+            model.Id = post.Id;
+            model.CurrentImagePath = post.ImagePath;
+
+            // after the edit the post must still have some content
+            var keepsImage = model.Image != null || (post.ImagePath != null && !model.RemoveImage);
+            if (string.IsNullOrWhiteSpace(model.TextContent) && !keepsImage)
+            {
+                ModelState.AddModelError(string.Empty, "Add some text or an image to your post.");
+            }
+
+            ValidateImage(model);
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
+            post.Title = model.Title;
+            post.Subject = model.Subject;
+            post.TextContent = string.IsNullOrWhiteSpace(model.TextContent) ? null : model.TextContent;
+
+            // a new image replaces the old one; the old file is deleted from the disk
+            if (model.Image != null || model.RemoveImage)
+            {
+                DeleteFile(post.ImagePath);
+                post.ImagePath = model.Image != null ? await SaveFileAsync(model.Image, "posts") : null;
+            }
+
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id = post.Id });
+        }
+
+        // POST: /Posts/Delete/5  (the author or an admin)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            if (post == null) return NotFound();
+            if (post.UserId != _userManager.GetUserId(User) && !User.IsInRole("Admin")) return Forbid();
+
+            DeleteFile(post.ImagePath);
+            _context.Posts.Remove(post);   // its comments and reactions are deleted with it (cascade)
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = "The post was deleted.";
+            return RedirectToAction(nameof(Index));
         }
 
         // POST: /Posts/React/5  (one reaction per user: same emoji again removes it, another emoji replaces it)
@@ -226,6 +295,35 @@ namespace proiect_dotnet.Controllers
             _context.Comments.Remove(comment);
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Details), new { id = postId });
+        }
+
+        // the image is checked on the server too: the browser check can be skipped
+        private void ValidateImage(PostFormViewModel model)
+        {
+            if (model.Image == null) return;
+
+            var extension = Path.GetExtension(model.Image.FileName).ToLowerInvariant();
+            if (!AllowedImageExtensions.Contains(extension))
+            {
+                ModelState.AddModelError(nameof(model.Image), "Allowed images: .jpg, .jpeg, .png, .webp, .gif.");
+            }
+            else if (model.Image.Length > MaxImageSize)
+            {
+                ModelState.AddModelError(nameof(model.Image), "The image can be at most 5 MB.");
+            }
+        }
+
+        // deletes a file saved by SaveFileAsync (url like /uploads/posts/abc.jpg); other paths are ignored
+        private void DeleteFile(string? url)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith("/uploads/")) return;
+
+            var fullPath = Path.GetFullPath(Path.Combine(_environment.WebRootPath, url.TrimStart('/')));
+            var uploadsRoot = Path.GetFullPath(Path.Combine(_environment.WebRootPath, "uploads"));
+            if (fullPath.StartsWith(uploadsRoot) && System.IO.File.Exists(fullPath))
+            {
+                System.IO.File.Delete(fullPath);
+            }
         }
 
         // saves the file in wwwroot/uploads/<folder> with a unique name and returns its URL

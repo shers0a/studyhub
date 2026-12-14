@@ -1,0 +1,40 @@
+@model PostFormViewModel
+@* the fields shared by Create and Edit *@
+
+<div class="row">
+    <div class="col-md-8 mb-3">
+        <label asp-for="Title" class="form-label"></label>
+        <input asp-for="Title" class="form-control" placeholder="e.g. Rezumat: formele normale" />
+        <span asp-validation-for="Title" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label asp-for="Subject" class="form-label"></label>
+        <input asp-for="Subject" class="form-control" placeholder="e.g. Baze de date" />
+        <span asp-validation-for="Subject" class="text-danger small"></span>
+    </div>
+</div>
+
+<div class="mb-3">
+    <label asp-for="TextContent" class="form-label"></label>
+    <textarea asp-for="TextContent" class="form-control" rows="8"
+              placeholder="Summary, solved exercise, explanation..."></textarea>
+    <span asp-validation-for="TextContent" class="text-danger small"></span>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.CurrentImagePath))
+{
+    <div class="mb-2">
+        <img src="@Model.CurrentImagePath" class="img-thumbnail" style="max-height: 150px" alt="Current image" />
+        <div class="form-check mt-1">
+            <input asp-for="RemoveImage" class="form-check-input" />
+            <label asp-for="RemoveImage" class="form-check-label"></label>
+        </div>
+    </div>
+}
+
+<div class="mb-3">
+    <label asp-for="Image" class="form-label"></label>
+    <input asp-for="Image" type="file" class="form-control" accept="image/*" />
+    <div class="form-text">Optional. .jpg, .png, .webp or .gif, at most 5 MB.@(string.IsNullOrEmpty(Model.CurrentImagePath) ? "" : " A new image replaces the current one.")</div>
+    <span asp-validation-for="Image" class="text-danger small"></span>
+</div>
