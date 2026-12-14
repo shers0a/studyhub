@@ -35,6 +35,55 @@ namespace proiect_dotnet.Controllers
             return View();
         }
 
+        // GET: /Admin/Posts  (all posts, newest first)
+        public async Task<IActionResult> Posts()
+        {
+            var posts = await _db.Posts
+                .Include(p => p.User)
+                .Include(p => p.Comments)
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync();
+            return View(posts);
+        }
+
+        // GET: /Admin/Comments  (all comments, newest first)
+        public async Task<IActionResult> Comments()
+        {
+            var comments = await _db.Comments
+                .Include(c => c.User)
+                .Include(c => c.Post)
+                .OrderByDescending(c => c.CreatedAt)
+                .ToListAsync();
+            return View(comments);
+        }
+
+        // POST: /Admin/RemoveComment/5
+        // penalize = true: the author also gets a violation (like for a post).
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemoveComment(int id, bool penalize = true)
+        {
+            var comment = await _db.Comments.FirstOrDefaultAsync(c => c.Id == id);
+            if (comment == null) return NotFound();
+
+            var author = await _userManager.FindByIdAsync(comment.UserId);
+
+            _db.Comments.Remove(comment);
+            await _db.SaveChangesAsync();
+
+            if (author == null || !penalize)
+            {
+                TempData["Success"] = "Comment removed.";
+            }
+            else
+            {
+                var result = await _moderation.RegisterViolationAsync(author);
+                TempData["Success"] = result.AdminMessage;
+            }
+
+            return RedirectToAction(nameof(Comments));
+        }
+
         // GET: /Admin/Users
         public async Task<IActionResult> Users()
         {
@@ -124,7 +173,7 @@ namespace proiect_dotnet.Controllers
         // (3 violations = temporary ban; one more after the ban = account deleted).
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RemovePost(int id, string? returnUrl)
+        public async Task<IActionResult> RemovePost(int id, string? returnUrl, bool penalize = true)
         {
             var post = await _db.Posts.FirstOrDefaultAsync(p => p.Id == id);
             if (post == null) return NotFound();
@@ -136,7 +185,7 @@ namespace proiect_dotnet.Controllers
             _db.Posts.Remove(post);   // its comments and reactions are deleted with it
             await _db.SaveChangesAsync();
 
-            if (author == null)
+            if (author == null || !penalize)
             {
                 TempData["Success"] = "Post removed.";
             }
@@ -148,7 +197,7 @@ namespace proiect_dotnet.Controllers
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Posts));
         }
     }
 }

@@ -1,3 +1,4 @@
+
 @{
     ViewData["Title"] = "Administration";
 }
@@ -18,8 +19,8 @@
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5">Posts</h2>
-                <p class="text-muted">Moderate posts. Available after the Post model is added.</p>
-                <button class="btn btn-secondary" disabled>Coming soon</button>
+                <p class="text-muted">See all posts and remove inappropriate ones.</p>
+                <a asp-action="Posts" class="btn btn-primary">Manage posts</a>
             </div>
         </div>
     </div>
@@ -27,8 +28,8 @@
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5">Comments</h2>
-                <p class="text-muted">Moderate comments. Available after the Comment model is added.</p>
-                <button class="btn btn-secondary" disabled>Coming soon</button>
+                <p class="text-muted">See all comments and remove inappropriate ones.</p>
+                <a asp-action="Comments" class="btn btn-primary">Manage comments</a>
             </div>
         </div>
     </div>

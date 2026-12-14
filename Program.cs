@@ -27,6 +27,7 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
 
 // A visitor who is not logged in can only read pages (GET); any POST/PUT/DELETE needs a login.
 builder.Services.Configure<MvcOptions>(options => options.Filters.Add<RequireLoginForActionsFilter>());
+
 // Check on every request that the login is still valid, so a banned or deleted user is signed out immediately.
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
     options.ValidationInterval = TimeSpan.Zero);

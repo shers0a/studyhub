@@ -32,8 +32,9 @@
         <p class="text-muted mb-1">@Model.Email</p>
         @if (!string.IsNullOrEmpty(Model.StudyProgram))
         {
-            <p class="mb-1"><strong>@Model.StudyProgram</strong></p>
+            <p class="mb-1"><strong>@Model.StudyProgram@(Model.StudyYear != null ? $", year {Model.StudyYear}" : "")</strong></p>
         }
+        <p class="small mb-1"><span class="badge @(Model.IsPrivate ? "bg-secondary" : "bg-success")">@(Model.IsPrivate ? "Private profile" : "Public profile")</span></p>
         <p class="text-muted small">Member since @Model.CreatedAt.ToString("dd MMM yyyy")</p>
 
         <hr />
@@ -43,6 +44,7 @@
         </p>
 
         <a asp-action="Edit" class="btn btn-primary">Edit profile</a>
+        <a asp-controller="Profiles" asp-action="Requests" class="btn btn-outline-secondary">Follow requests</a>
     </div>
 </div>
 

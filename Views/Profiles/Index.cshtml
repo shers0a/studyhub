@@ -1,26 +1,70 @@
-﻿@model List<ApplicationUser>
+﻿@model SearchResultsViewModel
 @{
-    ViewData["Title"] = "Search students";
-    var search = ViewBag.Search as string;
+    ViewData["Title"] = "Search";
+    var search = Model.Search;
 }
 
-<h1 class="h3 mb-3">Students@(string.IsNullOrEmpty(search) ? "" : $" matching “{search}”")</h1>
+<h1 class="h3 mb-4">@(string.IsNullOrEmpty(search) ? "Students" : $"Results for “{search}”")</h1>
 
-@if (!Model.Any())
+@if (!string.IsNullOrEmpty(search) && !Model.HasResults)
 {
-    <p class="text-muted">No students found.</p>
+    <p class="text-muted">Nothing found. Try another word.</p>
 }
 
-<div class="list-group">
-    @foreach (var u in Model)
+@if (Model.Students.Any() || string.IsNullOrEmpty(search))
+{
+    <h2 class="h5 mb-2">Students <span class="badge bg-secondary">@Model.Students.Count</span></h2>
+    @if (!Model.Students.Any())
     {
-        var name = string.IsNullOrWhiteSpace(u.DisplayName) ? u.UserName : u.DisplayName;
-        <a class="list-group-item list-group-item-action" asp-action="Details" asp-route-id="@u.Id">
-            <strong>@name</strong>
-            @if (!string.IsNullOrEmpty(u.StudyProgram))
-            {
-                <span class="text-muted small ms-2">@u.StudyProgram</span>
-            }
-        </a>
+        <p class="text-muted">No students found.</p>
     }
-</div>
+    <div class="list-group mb-4">
+        @foreach (var u in Model.Students)
+        {
+            var name = string.IsNullOrWhiteSpace(u.DisplayName) ? u.UserName : u.DisplayName;
+            <a class="list-group-item list-group-item-action" asp-action="Details" asp-route-id="@u.Id">
+                <strong>@name</strong>
+                @if (!u.IsPrivate && !string.IsNullOrEmpty(u.StudyProgram))
+                {
+                    <span class="text-muted small ms-2">@u.StudyProgram</span>
+                }
+            </a>
+        }
+    </div>
+}
+
+@if (Model.Materials.Any())
+{
+    <h2 class="h5 mb-2">Study materials <span class="badge bg-secondary">@Model.Materials.Count</span></h2>
+    <div class="list-group mb-4">
+        @foreach (var post in Model.Materials)
+        {
+            <a class="list-group-item list-group-item-action" asp-controller="Posts" asp-action="Details" asp-route-id="@post.Id">
+                <div class="d-flex justify-content-between">
+                    <strong>@post.Title</strong>
+                    <span class="badge bg-primary-subtle text-primary-emphasis">@post.Subject</span>
+                </div>
+                <div class="small text-muted">
+                    @post.User?.DisplayName · @post.CreatedAt.ToLocalTime().ToString("dd MMM yyyy") · @post.Comments.Count comments
+                </div>
+            </a>
+        }
+    </div>
+}
+
+@if (Model.Groups.Any())
+{
+    <h2 class="h5 mb-2">Study groups <span class="badge bg-secondary">@Model.Groups.Count</span></h2>
+    <div class="list-group mb-4">
+        @foreach (var g in Model.Groups)
+        {
+            <a class="list-group-item list-group-item-action" asp-controller="StudyGroups" asp-action="Details" asp-route-id="@g.Id">
+                <div class="d-flex justify-content-between">
+                    <strong>@g.Name</strong>
+                    <span class="badge bg-primary-subtle text-primary-emphasis">@g.Subject</span>
+                </div>
+                <div class="small text-muted">@g.Description</div>
+            </a>
+        }
+    </div>
+}

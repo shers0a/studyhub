@@ -1,0 +1,43 @@
+﻿@model List<Notification>
+@{
+    ViewData["Title"] = "Notifications";
+    var unread = ViewBag.UnreadIds as HashSet<int> ?? new HashSet<int>();
+    int pending = ViewBag.PendingRequests;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Notifications</h1>
+    @if (Model.Any())
+    {
+        <form asp-action="Clear" method="post" class="m-0">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Clear all</button>
+        </form>
+    }
+</div>
+
+@if (pending > 0)
+{
+    <div class="alert alert-info py-2">
+        You have <strong>@pending</strong> pending follow @(pending == 1 ? "request" : "requests").
+        <a asp-controller="Profiles" asp-action="Requests">Review them</a>
+    </div>
+}
+
+@if (!Model.Any())
+{
+    <p class="text-muted">No notifications yet.</p>
+}
+
+<div class="list-group">
+    @foreach (var n in Model)
+    {
+        var isNew = unread.Contains(n.Id);
+        <a class="list-group-item list-group-item-action @(isNew ? "list-group-item-primary" : "")"
+           href="@(n.Url ?? "#")">
+            <div class="d-flex justify-content-between">
+                <span>@n.Message</span>
+                <span class="small text-muted">@n.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")</span>
+            </div>
+        </a>
+    }
+</div>

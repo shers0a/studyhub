@@ -1,0 +1,29 @@
+﻿@model List<Follow>
+@{
+    ViewData["Title"] = "Follow requests";
+}
+
+<h1 class="h3 mb-3">Follow requests</h1>
+
+@if (!Model.Any())
+{
+    <p class="text-muted">You have no pending requests.</p>
+}
+
+<div class="list-group">
+    @foreach (var r in Model)
+    {
+        var name = string.IsNullOrWhiteSpace(r.Follower?.DisplayName) ? r.Follower?.UserName : r.Follower!.DisplayName;
+        <div class="list-group-item d-flex justify-content-between align-items-center">
+            <a asp-action="Details" asp-route-id="@r.FollowerId" class="text-decoration-none"><strong>@name</strong></a>
+            <div class="d-flex gap-2">
+                <form asp-action="AcceptRequest" asp-route-followerId="@r.FollowerId" method="post" class="m-0">
+                    <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                </form>
+                <form asp-action="DeclineRequest" asp-route-followerId="@r.FollowerId" method="post" class="m-0">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Decline</button>
+                </form>
+            </div>
+        </div>
+    }
+</div>

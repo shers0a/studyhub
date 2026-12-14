@@ -21,6 +21,7 @@ namespace proiect_dotnet.Data
         public DbSet<Comment> Comments {get; set;}
         public DbSet<Follow> Follows {get; set;}
         public DbSet<Reaction> Reactions {get; set;}
+        public DbSet<Notification> Notifications {get; set;}
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder); // required for Identity
@@ -29,6 +30,15 @@ namespace proiect_dotnet.Data
             // public REST API, so the user table (emails, password hashes) stays private.
             builder.HasDefaultSchema("studyhub");
             
+            // notifications are deleted together with the user who receives them
+            builder.Entity<Notification>()
+                .HasOne(n => n.User).WithMany()
+                .HasForeignKey(n => n.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<Notification>()
+                .HasIndex(n => new {n.UserId, n.IsRead});
+
             builder.Entity<GroupMembership>()
                 .HasIndex(m => new {m.GroupId, m.UserId})
                 .IsUnique();
