@@ -12,12 +12,14 @@ namespace proiect_dotnet.Controllers{
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly proiect_dotnet.Services.ContentFilter _filter;
 
         public StudyGroupsController(ApplicationDbContext context,
-            UserManager <ApplicationUser> userManager)
+            UserManager <ApplicationUser> userManager, proiect_dotnet.Services.ContentFilter filter)
         {
             _context = context;
             _userManager = userManager;
+            _filter = filter;
         }
 
         private bool CanManage (StudyGroup group)
@@ -43,6 +45,8 @@ namespace proiect_dotnet.Controllers{
             var group = await _context.StudyGroups
                 .Include( g => g.Moderator )
                 .Include( g => g.Memberships)
+                    .ThenInclude( m => m.User)
+                .Include( g => g.Messages)
                     .ThenInclude( m => m.User)
                 .FirstOrDefaultAsync( g => g.Id == id );
 
@@ -308,6 +312,163 @@ namespace proiect_dotnet.Controllers{
             }
 
             return RedirectToAction(nameof(Details), new { id = membership.GroupId });
+        }
+
+        // POST: /StudyGroups/Leave/5  (a member leaves the group, or withdraws a pending request)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Leave(int id)
+        {
+            var group = await _context.StudyGroups.FindAsync(id);
+            if (group == null) return NotFound();
+
+            var userId = _userManager.GetUserId(User);
+
+            // the moderator can't leave: the group would have nobody to manage it (he can delete it instead)
+            if (group.ModeratorId == userId)
+            {
+                TempData["Message"] = "You are the moderator of this group, so you can't leave it. You can delete the group instead.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var membership = await _context.GroupMemberships
+                .FirstOrDefaultAsync(m => m.GroupId == id && m.UserId == userId
+                                       && m.Status != MembershipStatus.REJECTED);
+            if (membership != null)
+            {
+                // the row is deleted, so the user can ask to join again later; his messages stay in the chat
+                TempData["Message"] = membership.Status == MembershipStatus.PENDING
+                    ? "Your request was withdrawn."
+                    : "You left the group.";
+                _context.GroupMemberships.Remove(membership);
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /StudyGroups/RemoveMember/12  (12 = the membership id; only the moderator or an admin)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemoveMember(int id)
+        {
+            var membership = await _context.GroupMemberships
+                .Include(m => m.Group)
+                .Include(m => m.User)
+                .FirstOrDefaultAsync(m => m.Id == id);
+
+            if (membership == null || membership.Group == null) return NotFound();
+            if (!CanManage(membership.Group)) return Forbid();
+
+            if (membership.UserId == membership.Group.ModeratorId)
+            {
+                TempData["Message"] = "The moderator can't be removed from the group.";
+            }
+            else if (membership.Status == MembershipStatus.ACCEPTED)
+            {
+                _context.GroupMemberships.Remove(membership);
+                await _context.SaveChangesAsync();
+                TempData["Message"] = $"{membership.User?.DisplayName} was removed from the group.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = membership.GroupId });
+        }
+
+        // ---------- Group chat ----------
+
+        // true if the current user is an ACCEPTED member of the group
+        private async Task<bool> IsAcceptedMemberAsync(int groupId)
+        {
+            var userId = _userManager.GetUserId(User);
+            return await _context.GroupMemberships.AnyAsync(m =>
+                m.GroupId == groupId && m.UserId == userId && m.Status == MembershipStatus.ACCEPTED);
+        }
+
+        // same rules for a new and an edited message; returns the error, or null if the text is fine
+        private string? CheckMessage(string? content)
+        {
+            if (string.IsNullOrEmpty(content)) return "Write something before sending your message.";
+            if (content.Length > 2000) return "A message can have at most 2000 characters.";
+            if (_filter.IsInappropriate(content)) return "Your message contains words that are not allowed on StudyHub.";
+            return null;
+        }
+
+        // POST: /StudyGroups/SendMessage/5  (5 = the group id; only accepted members can write)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendMessage(int id, string? content)
+        {
+            if (!await _context.StudyGroups.AnyAsync(g => g.Id == id)) return NotFound();
+            if (!await IsAcceptedMemberAsync(id)) return Forbid();
+
+            content = content?.Trim();
+            var error = CheckMessage(content);
+            if (error != null)
+            {
+                TempData["ChatError"] = error;
+                TempData["ChatDraft"] = content;   // the typed text stays in the box
+            }
+            else
+            {
+                _context.GroupMessages.Add(new GroupMessage
+                {
+                    GroupId = id,
+                    UserId = _userManager.GetUserId(User),
+                    Content = content!
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), null, new { id }, "chat");
+        }
+
+        // POST: /StudyGroups/EditMessage/12  (12 = the message id; only its author)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditMessage(int id, string? content)
+        {
+            var message = await _context.GroupMessages.FirstOrDefaultAsync(m => m.Id == id);
+            if (message == null) return NotFound();
+
+            // checked on the server: hiding the button in the page is not enough
+            if (message.UserId == null || message.UserId != _userManager.GetUserId(User)) return Forbid();
+            if (!await IsAcceptedMemberAsync(message.GroupId)) return Forbid();   // left the group = can't edit any more
+
+            content = content?.Trim();
+            var error = CheckMessage(content);
+            if (error != null)
+            {
+                TempData["ChatError"] = error;
+            }
+            else
+            {
+                message.Content = content!;
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), null, new { id = message.GroupId }, "chat");
+        }
+
+        // POST: /StudyGroups/DeleteMessage/12  (its author, or an admin)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteMessage(int id)
+        {
+            var message = await _context.GroupMessages.FirstOrDefaultAsync(m => m.Id == id);
+            if (message == null) return NotFound();
+
+            var isAuthor = message.UserId != null && message.UserId == _userManager.GetUserId(User);
+            if (!isAuthor && !User.IsInRole(Roles.Admin)) return Forbid();
+
+            _context.GroupMessages.Remove(message);
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction(nameof(Details), null, new { id = message.GroupId }, "chat");
         }
     }
 }

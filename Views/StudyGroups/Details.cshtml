@@ -13,6 +13,8 @@
     // the current user's request/membership in this group (null if they never asked)
     var currentUserId = UserManager.GetUserId(User);
     var myMembership = Model.Memberships.FirstOrDefault(m => m.UserId == currentUserId);
+    var isMember = myMembership?.Status == MembershipStatus.ACCEPTED;
+    var canSeeChat = isMember || User.IsInRole("Admin");   // admins see it to moderate it
     var pendingRequests = Model.Memberships
         .Where(m => m.Status == MembershipStatus.PENDING)
         .OrderBy(m => m.RequestedAt)
@@ -66,11 +68,26 @@
             }
             else if (myMembership.Status == MembershipStatus.PENDING)
             {
-                <button class="btn btn-outline-secondary" disabled>Request pending…</button>
+                <div class="d-flex gap-2 align-items-center">
+                    <button class="btn btn-outline-secondary" disabled>Request pending…</button>
+                    <form asp-action="Leave" asp-route-id="@Model.Id" method="post" class="m-0">
+                        <button type="submit" class="btn btn-link btn-sm text-danger">Withdraw request</button>
+                    </form>
+                </div>
             }
             else
             {
-                <span class="badge bg-success fs-6">You are a member</span>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="badge bg-success fs-6">You are a member</span>
+                    @* the moderator can't leave his own group (he can delete it instead) *@
+                    @if (Model.ModeratorId != currentUserId)
+                    {
+                        <form asp-action="Leave" asp-route-id="@Model.Id" method="post" class="m-0"
+                              onsubmit="return confirm('Leave this group?');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Leave group</button>
+                        </form>
+                    }
+                </div>
             }
         </div>
 
@@ -78,6 +95,82 @@
             <div class="card-body">
                 <h5 class="card-title">About this group</h5>
                 <p class="card-text">@Model.Description</p>
+            </div>
+        </div>
+
+        @* ---------- group chat: only accepted members (and admins) see it ---------- *@
+        <div class="card shadow-sm mt-4" id="chat">
+            <div class="card-header bg-white">
+                <strong>Group chat</strong>
+                @if (canSeeChat)
+                {
+                    <span class="badge bg-secondary ms-1">@Model.Messages.Count</span>
+                }
+            </div>
+            <div class="card-body">
+                @if (!canSeeChat)
+                {
+                    <p class="text-muted small mb-0">Only members of the group can see and send messages.</p>
+                }
+                else
+                {
+                    @if (TempData["ChatError"] is string chatError)
+                    {
+                        <div class="alert alert-danger py-2">@chatError</div>
+                    }
+
+                    @if (isMember)
+                    {
+                        <form asp-action="SendMessage" asp-route-id="@Model.Id" method="post" class="mb-3">
+                            <textarea name="content" class="form-control mb-2" rows="2" maxlength="2000"
+                                      placeholder="Write a message to the group...">@TempData["ChatDraft"]</textarea>
+                            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+                        </form>
+                    }
+
+                    @if (!Model.Messages.Any())
+                    {
+                        <p class="text-muted small mb-0">No messages yet.</p>
+                    }
+
+                    @* newest messages first *@
+                    @foreach (var msg in Model.Messages.OrderByDescending(m => m.CreatedAt))
+                    {
+                        var isMine = !msg.AuthorDeleted && msg.UserId == currentUserId;
+                        <div class="border rounded p-2 mb-2 @(isMine ? "bg-primary-subtle" : "")">
+                            <div class="d-flex justify-content-between">
+                                <span class="small">
+                                    <strong class="@(msg.AuthorDeleted ? "text-muted fst-italic" : "")">@msg.AuthorName</strong>
+                                    <span class="text-muted">· @msg.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                                </span>
+                                <div class="d-flex gap-2">
+                                    @if (isMine && isMember)
+                                    {
+                                        <button type="button" class="btn btn-link btn-sm p-0"
+                                                data-bs-toggle="collapse" data-bs-target="#edit-message-@msg.Id">Edit</button>
+                                    }
+                                    @if (isMine || User.IsInRole("Admin"))
+                                    {
+                                        <form asp-action="DeleteMessage" asp-route-id="@msg.Id" method="post" class="m-0"
+                                              onsubmit="return confirm('Delete this message?');">
+                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+                            <div style="white-space: pre-line">@msg.Content</div>
+                            @if (isMine && isMember)
+                            {
+                                <form asp-action="EditMessage" asp-route-id="@msg.Id" method="post" class="collapse mt-2" id="edit-message-@msg.Id">
+                                    <textarea name="content" class="form-control mb-2" rows="2" maxlength="2000" required>@msg.Content</textarea>
+                                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                                            data-bs-toggle="collapse" data-bs-target="#edit-message-@msg.Id">Cancel</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                }
             </div>
         </div>
     </div>
@@ -98,6 +191,13 @@
                             @if (membership.UserId == Model.ModeratorId)
                             {
                                 <span class="badge bg-primary">Moderator</span>
+                            }
+                            else if (canManage)
+                            {
+                                <form asp-action="RemoveMember" asp-route-id="@membership.Id" method="post" class="m-0"
+                                      onsubmit="return confirm('Remove this member from the group?');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                </form>
                             }
                         </li>
                     }

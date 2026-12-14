@@ -15,12 +15,50 @@
                class="fw-bold text-decoration-none">@(Model.User?.DisplayName ?? Model.User?.UserName)</a> ·
             @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
         </p>
+        @{
+            var myId = User.Identity?.IsAuthenticated == true
+                ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                : null;
+            var myReaction = myId == null ? null : Model.Reactions.FirstOrDefault(r => r.UserId == myId)?.Type;
+        }
+        <div class="d-flex justify-content-between align-items-start mb-4">
+            <p class="text-muted small mb-0">
+                Posted by <strong>@Model.User?.DisplayName</strong> ·
+                @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
+            </p>
+            @* edit: only the author; delete: the author or an admin (checked again on the server) *@
+            <div class="d-flex gap-2">
+                @if (myId != null && Model.UserId == myId)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                }
+                @if (myId != null && (Model.UserId == myId || User.IsInRole("Admin")))
+                {
+                    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="m-0"
+                          onsubmit="return confirm('Delete this post? Its comments and reactions are deleted too.');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                }
+            </div>
+        </div>
 
         <div class="card shadow-sm">
             <div class="card-body">
                 @if (!string.IsNullOrEmpty(Model.ImagePath))
                 {
                     <img src="@Model.ImagePath" class="img-fluid rounded mb-3" alt="@Model.Title" />
+                }
+
+                @if (!string.IsNullOrEmpty(Model.VideoPath))
+                {
+                    <video src="@Model.VideoPath" class="w-100 rounded mb-3" controls preload="metadata"></video>
+                }
+                else if (proiect_dotnet.Services.YouTube.EmbedUrl(Model.VideoUrl) is string embedUrl)
+                {
+                    <div class="ratio ratio-16x9 mb-3">
+                        <iframe src="@embedUrl" title="@Model.Title" class="rounded" allowfullscreen
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+                    </div>
                 }
 
                 @if (!string.IsNullOrEmpty(Model.TextContent))
@@ -31,12 +69,6 @@
             </div>
         </div>
 
-        @{
-            var myId = User.Identity?.IsAuthenticated == true
-                ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                : null;
-            var myReaction = myId == null ? null : Model.Reactions.FirstOrDefault(r => r.UserId == myId)?.Type;
-        }
         <div class="d-flex flex-wrap gap-2 mt-3">
             @foreach (var type in Enum.GetValues<ReactionType>())
             {
@@ -84,22 +116,41 @@
             <p class="small text-muted"><a asp-area="Identity" asp-page="/Account/Login">Log in</a> to comment.</p>
         }
 
-        @foreach (var c in Model.Comments.OrderBy(c => c.CreatedAt))
+        @* newest comments first *@
+        @foreach (var c in Model.Comments.OrderByDescending(c => c.CreatedAt))
         {
+            var isMine = myId != null && c.UserId == myId;
             <div class="border rounded p-2 mb-2">
                 <div class="d-flex justify-content-between">
                     <span class="small"><a asp-controller="Profiles" asp-action="Details" asp-route-id="@c.UserId"
                                            class="fw-bold text-decoration-none">@(c.User?.DisplayName ?? c.User?.UserName)</a>
                         <span class="text-muted">· @c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span></span>
-                    @if (myId != null && (c.UserId == myId || User.IsInRole("Admin")))
-                    {
-                        <form asp-action="DeleteComment" asp-route-id="@c.Id" method="post" class="m-0"
-                              onsubmit="return confirm('Delete this comment?');">
-                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
-                        </form>
-                    }
+                    <div class="d-flex gap-2">
+                        @if (isMine)
+                        {
+                            @* opens the edit form under the comment (Bootstrap collapse) *@
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    data-bs-toggle="collapse" data-bs-target="#edit-comment-@c.Id">Edit</button>
+                        }
+                        @if (isMine || User.IsInRole("Admin"))
+                        {
+                            <form asp-action="DeleteComment" asp-route-id="@c.Id" method="post" class="m-0"
+                                  onsubmit="return confirm('Delete this comment?');">
+                                <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
+                            </form>
+                        }
+                    </div>
                 </div>
                 <div style="white-space: pre-line">@c.Content</div>
+                @if (isMine)
+                {
+                    <form asp-action="EditComment" asp-route-id="@c.Id" method="post" class="collapse mt-2" id="edit-comment-@c.Id">
+                        <textarea name="content" class="form-control mb-2" rows="2" maxlength="1000" required>@c.Content</textarea>
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm"
+                                data-bs-toggle="collapse" data-bs-target="#edit-comment-@c.Id">Cancel</button>
+                    </form>
+                }
             </div>
         }
     </div>

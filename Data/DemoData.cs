@@ -188,6 +188,88 @@ namespace proiect_dotnet.Data
             await db.SaveChangesAsync();
         }
 
+        // Demo follows and reactions, so the feed and the reaction counts have content for the presentation.
+        // Runs at every startup but only adds what is missing, so it also works on a database that was
+        // seeded before this step existed. Posts are found by their (seeded) title.
+        public static async Task SeedFollowsAndReactionsAsync(IServiceProvider services)
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+
+            var users = await db.Users
+                .Where(u => u.Email == "maria.ionescu@studyhub.com"
+                         || u.Email == "andrei.popescu@studyhub.com"
+                         || u.Email == "ioana.dumitrescu@studyhub.com")
+                .ToDictionaryAsync(u => u.Email!, u => u.Id);
+
+            if (users.Count < 3)
+            {
+                return; // the demo users don't exist (SeedUsers:Password not configured)
+            }
+
+            var maria = users["maria.ionescu@studyhub.com"];
+            var andrei = users["andrei.popescu@studyhub.com"];
+            var ioana = users["ioana.dumitrescu@studyhub.com"];
+
+            // who follows whom (all accepted)
+            var follows = new[]
+            {
+                (Follower: maria, Followed: andrei),
+                (Follower: maria, Followed: ioana),
+                (Follower: andrei, Followed: maria),
+                (Follower: ioana, Followed: andrei)
+            };
+
+            foreach (var (follower, followed) in follows)
+            {
+                if (!await db.Follows.AnyAsync(f => f.FollowerId == follower && f.FollowedId == followed))
+                {
+                    db.Follows.Add(new Follow
+                    {
+                        FollowerId = follower,
+                        FollowedId = followed,
+                        Status = FollowStatus.Accepted,
+                        CreatedAt = DateTime.UtcNow.AddDays(-7)
+                    });
+                }
+            }
+
+            // reactions on the seeded posts, mostly "Util" (HELPFUL)
+            var reactions = new[]
+            {
+                (Post: "Rezumat: formele normale (1NF, 2NF, 3NF)", User: andrei, Type: ReactionType.HELPFUL),
+                (Post: "Rezumat: formele normale (1NF, 2NF, 3NF)", User: ioana, Type: ReactionType.HELPFUL),
+                (Post: "Exercițiu rezolvat: JOIN pe trei tabele", User: maria, Type: ReactionType.LIKE),
+                (Post: "Interfețe vs. clase abstracte", User: maria, Type: ReactionType.HELPFUL),
+                (Post: "Interfețe vs. clase abstracte", User: andrei, Type: ReactionType.LOVE),
+                (Post: "Tutorial video: algoritmul lui Dijkstra", User: maria, Type: ReactionType.HELPFUL),
+                (Post: "Tutorial video: algoritmul lui Dijkstra", User: ioana, Type: ReactionType.HELPFUL),
+                (Post: "Programare dinamică: problema rucsacului", User: andrei, Type: ReactionType.HELPFUL)
+            };
+
+            var titles = reactions.Select(r => r.Post).Distinct().ToList();
+            var postIds = await db.Posts
+                .Where(p => titles.Contains(p.Title))
+                .GroupBy(p => p.Title)
+                .Select(g => new { Title = g.Key, Id = g.Min(p => p.Id) })   // the first post with that title
+                .ToDictionaryAsync(p => p.Title, p => p.Id);
+
+            foreach (var (title, userId, type) in reactions)
+            {
+                if (!postIds.TryGetValue(title, out var postId))
+                {
+                    continue; // the post was deleted
+                }
+
+                // at most one reaction per user per post (unique index)
+                if (!await db.Reactions.AnyAsync(r => r.PostId == postId && r.UserId == userId))
+                {
+                    db.Reactions.Add(new Reaction { PostId = postId, UserId = userId, Type = type });
+                }
+            }
+
+            await db.SaveChangesAsync();
+        }
+
         // returns the existing user, or creates it with the User role; returns null if creation fails
         private static async Task<ApplicationUser?> CreateUserAsync(UserManager<ApplicationUser> userManager,
             string email, string displayName, string studyProgram, string bio, string password, int? studyYear = null, ILogger? logger = null)
