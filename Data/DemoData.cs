@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Data
 {
@@ -35,11 +36,6 @@ namespace proiect_dotnet.Data
             // The demo groups and posts are created only when SeedUsers:DemoContent is true in User Secrets
             // (off by default, until the materials and study groups features are finished).
             if (!configuration.GetValue("SeedUsers:DemoContent", false))
-            {
-                return;
-            }
-
-            if( await db.StudyGroups.AnyAsync())
             {
                 return;
             }
@@ -112,10 +108,18 @@ namespace proiect_dotnet.Data
                 }
             };
 
-            db.StudyGroups.AddRange(databases, oop, algorithms);
+            // only the groups that don't exist yet (by name), so the demo also works on a database that already has groups
+            foreach (var group in new[] { databases, oop, algorithms })
+            {
+                if (!await db.StudyGroups.AnyAsync(g => g.Name == group.Name))
+                {
+                    db.StudyGroups.Add(group);
+                }
+            }
 
             // posts, with comments
-            db.Posts.AddRange(
+            var demoPosts = new List<Post>
+            {
                 new Post
                 {
                     Title = "Rezumat: modelarea datelor (entități, atribute, relații)",
@@ -182,7 +186,16 @@ namespace proiect_dotnet.Data
                         new Comment { User = andrei, Content = "Merge și cu un singur vector, parcurs de la W în jos.", CreatedAt = DateTime.UtcNow.AddHours(-12) }
                     }
                 }
-            );
+            };
+
+            // only the posts that don't exist yet (by title)
+            foreach (var post in demoPosts)
+            {
+                if (!await db.Posts.AnyAsync(p => p.Title == post.Title))
+                {
+                    db.Posts.Add(post);
+                }
+            }
 
             // one single save: EF fills in the foreign keys (ModeratorId, GroupId, PostId, UserId) from the navigation properties
             await db.SaveChangesAsync();
@@ -236,8 +249,10 @@ namespace proiect_dotnet.Data
             // reactions on the seeded posts, mostly "Util" (HELPFUL)
             var reactions = new[]
             {
-                (Post: "Rezumat: formele normale (1NF, 2NF, 3NF)", User: andrei, Type: ReactionType.HELPFUL),
-                (Post: "Rezumat: formele normale (1NF, 2NF, 3NF)", User: ioana, Type: ReactionType.HELPFUL),
+                (Post: "Rezumat: modelarea datelor (entități, atribute, relații)", User: andrei, Type: ReactionType.HELPFUL),
+                (Post: "Rezumat: modelarea datelor (entități, atribute, relații)", User: ioana, Type: ReactionType.HELPFUL),
+                (Post: "Schemă: diagrama entitate-relație (Student – Înscriere – Curs)", User: andrei, Type: ReactionType.LOVE),
+                (Post: "Schemă: diagrama entitate-relație (Student – Înscriere – Curs)", User: ioana, Type: ReactionType.HELPFUL),
                 (Post: "Exercițiu rezolvat: JOIN pe trei tabele", User: maria, Type: ReactionType.LIKE),
                 (Post: "Interfețe vs. clase abstracte", User: maria, Type: ReactionType.HELPFUL),
                 (Post: "Interfețe vs. clase abstracte", User: andrei, Type: ReactionType.LOVE),
@@ -270,9 +285,125 @@ namespace proiect_dotnet.Data
             await db.SaveChangesAsync();
         }
 
+        // Extra demo content that shows the rest of the features: a private profile with a pending and an
+        // accepted follow request, notifications, a user close to a ban (admin page), more posts and reactions.
+        // Only runs with SeedUsers:DemoContent = true, and only once (it stops if its marker post exists).
+        public static async Task SeedExtrasAsync(IServiceProvider services)
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var configuration = services.GetRequiredService<IConfiguration>();
+            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DemoData");
+
+            if (!configuration.GetValue("SeedUsers:DemoContent", false))
+            {
+                return;
+            }
+
+            var password = configuration["SeedUsers:Password"] ?? configuration["SeedUser:Password"];
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                return;
+            }
+
+            var maria = await userManager.FindByEmailAsync("maria.ionescu@studyhub.com");
+            var andrei = await userManager.FindByEmailAsync("andrei.popescu@studyhub.com");
+            var ioana = await userManager.FindByEmailAsync("ioana.dumitrescu@studyhub.com");
+            var laura = await userManager.FindByEmailAsync("laura@test.com");
+            if (maria == null || andrei == null || ioana == null || laura == null)
+            {
+                return; // the base demo users don't exist
+            }
+
+            var elena = await CreateUserAsync(userManager, "elena.radu@studyhub.com", "Elena Radu",
+                "Automatică și Calculatoare", "Profil privat: postările mele se văd doar celor care mă urmăresc.",
+                password, 3, logger, isPrivate: true);
+            var bogdan = await CreateUserAsync(userManager, "bogdan.munteanu@studyhub.com", "Bogdan Munteanu",
+                "Informatică", "Cont folosit pentru a demonstra moderarea.", password, 1, logger);
+            if (elena == null || bogdan == null)
+            {
+                return;
+            }
+
+            const string lauraPostTitle = "Cum organizăm un proiect ASP.NET Core MVC";
+            if (await db.Posts.AnyAsync(p => p.Title == lauraPostTitle))
+            {
+                return; // already added
+            }
+
+            // the user is one violation away from a temporary ban (see Admin > Users)
+            bogdan.ViolationCount = 2;
+            await userManager.UpdateAsync(bogdan);
+
+            // follows: a pending request to the private profile, an accepted one, and a few public follows
+            void AddFollow(ApplicationUser follower, ApplicationUser followed, FollowStatus status) =>
+                db.Follows.Add(new Follow { FollowerId = follower.Id, FollowedId = followed.Id, Status = status, CreatedAt = DateTime.UtcNow.AddDays(-2) });
+
+            if (!await db.Follows.AnyAsync(f => f.FollowerId == andrei.Id && f.FollowedId == elena.Id)) AddFollow(andrei, elena, FollowStatus.Pending);
+            if (!await db.Follows.AnyAsync(f => f.FollowerId == ioana.Id && f.FollowedId == elena.Id)) AddFollow(ioana, elena, FollowStatus.Accepted);
+            if (!await db.Follows.AnyAsync(f => f.FollowerId == laura.Id && f.FollowedId == maria.Id)) AddFollow(laura, maria, FollowStatus.Accepted);
+            if (!await db.Follows.AnyAsync(f => f.FollowerId == laura.Id && f.FollowedId == andrei.Id)) AddFollow(laura, andrei, FollowStatus.Accepted);
+            if (!await db.Follows.AnyAsync(f => f.FollowerId == andrei.Id && f.FollowedId == laura.Id)) AddFollow(andrei, laura, FollowStatus.Accepted);
+
+            // posts: one by a test account, one by the private profile (visible only to its followers)
+            var lauraPost = new Post
+            {
+                Title = lauraPostTitle,
+                Subject = "Dezvoltarea aplicațiilor web",
+                TextContent = "Structura pe care o folosim: Models (entități), Data (DbContext și migrări), Controllers, Views și Services pentru logica reutilizabilă. Migrările se aplică la pornire cu MigrateAsync().",
+                CreatedAt = DateTime.UtcNow.AddHours(-20),
+                User = laura,
+                Comments =
+                {
+                    new Comment { User = andrei, Content = "Foarte util! Cum ați împărțit rolurile între utilizator și admin?", CreatedAt = DateTime.UtcNow.AddHours(-18) },
+                    new Comment { User = ioana, Content = "Eu aș adăuga și un serviciu separat pentru validarea conținutului.", CreatedAt = DateTime.UtcNow.AddHours(-15) }
+                }
+            };
+            var elenaPost = new Post
+            {
+                Title = "Notițe pentru colocviul de algoritmi",
+                Subject = "Algoritmi",
+                TextContent = "Parcurgerea în lățime folosește o coadă (O(V + E)), iar cea în adâncime o stivă sau recursivitate. Pentru drumuri minime cu costuri pozitive folosim Dijkstra.",
+                CreatedAt = DateTime.UtcNow.AddHours(-30),
+                User = elena
+            };
+            db.Posts.AddRange(lauraPost, elenaPost);
+            await db.SaveChangesAsync();
+
+            // reactions (the three kinds)
+            db.Reactions.AddRange(
+                new Reaction { PostId = lauraPost.Id, UserId = andrei.Id, Type = ReactionType.HELPFUL },
+                new Reaction { PostId = lauraPost.Id, UserId = ioana.Id, Type = ReactionType.LOVE },
+                new Reaction { PostId = lauraPost.Id, UserId = maria.Id, Type = ReactionType.LIKE },
+                new Reaction { PostId = elenaPost.Id, UserId = ioana.Id, Type = ReactionType.HELPFUL });
+
+            // notifications (unread), so the bell has content for the presentation
+            void Notify(ApplicationUser to, ApplicationUser from, string message, string url, int hoursAgo) =>
+                db.Notifications.Add(new Notification
+                {
+                    UserId = to.Id, ActorId = from.Id, Message = message, Url = url,
+                    CreatedAt = DateTime.UtcNow.AddHours(-hoursAgo)
+                });
+
+            Notify(elena, andrei, $"{andrei.ShownName()} wants to follow you.", "/Profiles/Requests", 3);
+            Notify(ioana, elena, $"{elena.ShownName()} accepted your follow request.", $"/Profiles/Details/{elena.Id}", 24);
+            Notify(laura, andrei, $"{andrei.ShownName()} started following you.", $"/Profiles/Details/{andrei.Id}", 40);
+            Notify(laura, andrei, $"{andrei.ShownName()} reacted {ReactionType.HELPFUL.Emoji()} to your post “{lauraPost.Title}”.", $"/Posts/Details/{lauraPost.Id}", 19);
+            Notify(laura, ioana, $"{ioana.ShownName()} reacted {ReactionType.LOVE.Emoji()} to your post “{lauraPost.Title}”.", $"/Posts/Details/{lauraPost.Id}", 17);
+            Notify(laura, andrei, $"{andrei.ShownName()} commented on your post “{lauraPost.Title}”.", $"/Posts/Details/{lauraPost.Id}", 18);
+
+            var dbGroup = await db.StudyGroups.FirstOrDefaultAsync(g => g.Name == "Baze de date – pregătire examen");
+            if (dbGroup != null)
+            {
+                Notify(maria, ioana, $"{ioana.ShownName()} wants to join your group “{dbGroup.Name}”.", $"/StudyGroups/Details/{dbGroup.Id}", 6);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
         // returns the existing user, or creates it with the User role; returns null if creation fails
         private static async Task<ApplicationUser?> CreateUserAsync(UserManager<ApplicationUser> userManager,
-            string email, string displayName, string studyProgram, string bio, string password, int? studyYear = null, ILogger? logger = null)
+            string email, string displayName, string studyProgram, string bio, string password, int? studyYear = null, ILogger? logger = null, bool isPrivate = false)
         {
             var user = await userManager.FindByEmailAsync(email);
             if (user != null)
@@ -288,6 +419,7 @@ namespace proiect_dotnet.Data
                 DisplayName = displayName,
                 StudyProgram = studyProgram,
                 StudyYear = studyYear,
+                IsPrivate = isPrivate,
                 Bio = bio
             };
 

@@ -82,6 +82,9 @@ using (var scope = app.Services.CreateScope())
 
     // demo follows and reactions (only adds the missing ones, also on an already seeded database)
     await DemoData.SeedFollowsAndReactionsAsync(scope.ServiceProvider);
+
+    // extra demo content (private profile, notifications, ...); only with SeedUsers:DemoContent = true
+    await DemoData.SeedExtrasAsync(scope.ServiceProvider);
 }
 
 app.Run();

@@ -47,6 +47,30 @@ namespace proiect_dotnet.Controllers
             return View(posts);
         }
 
+        // GET: /Posts/Feed
+        // The posts of the users I follow (accepted follows only), newest first.
+        [Authorize]
+        public async Task<IActionResult> Feed()
+        {
+            var me = _userManager.GetUserId(User);
+
+            var followedIds = _context.Follows
+                .Where(f => f.FollowerId == me && f.Status == FollowStatus.Accepted)
+                .Select(f => f.FollowedId);
+
+            ViewBag.FollowingCount = await followedIds.CountAsync();
+
+            var posts = await _context.Posts
+                .Where(p => followedIds.Contains(p.UserId))
+                .Include(p => p.User)
+                .Include(p => p.Comments)
+                .Include(p => p.Reactions)
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync();
+
+            return View(posts);
+        }
+
         // GET: /Posts/Details/5
         public async Task<IActionResult> Details(int id)
         {
