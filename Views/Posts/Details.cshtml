@@ -43,6 +43,18 @@
                     <img src="@Model.ImagePath" class="img-fluid rounded mb-3" alt="@Model.Title" />
                 }
 
+                @if (!string.IsNullOrEmpty(Model.VideoPath))
+                {
+                    <video src="@Model.VideoPath" class="w-100 rounded mb-3" controls preload="metadata"></video>
+                }
+                else if (proiect_dotnet.Services.YouTube.EmbedUrl(Model.VideoUrl) is string embedUrl)
+                {
+                    <div class="ratio ratio-16x9 mb-3">
+                        <iframe src="@embedUrl" title="@Model.Title" class="rounded" allowfullscreen
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+                    </div>
+                }
+
                 @if (!string.IsNullOrEmpty(Model.TextContent))
                 {
                     @* pre-line keeps the line breaks the author typed *@

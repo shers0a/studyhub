@@ -23,10 +23,22 @@ namespace proiect_dotnet.Models
         [Display(Name = "Image")]
         public IFormFile? Image { get; set; }
 
-        // only used when editing: the image the post already has, and whether to remove it
+        [Display(Name = "Video file")]
+        public IFormFile? Video { get; set; }
+
+        [Display(Name = "YouTube link")]
+        [StringLength(500, ErrorMessage = "The link is too long.")]
+        public string? VideoUrl { get; set; }
+
+        // only used when editing: the files the post already has, and whether to remove them
         public string? CurrentImagePath { get; set; }
 
         [Display(Name = "Remove the current image")]
         public bool RemoveImage { get; set; }
+
+        public string? CurrentVideoPath { get; set; }
+
+        [Display(Name = "Remove the current video")]
+        public bool RemoveVideo { get; set; }
     }
 }
