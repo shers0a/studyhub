@@ -24,6 +24,10 @@ namespace proiect_dotnet.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder); // required for Identity
+
+            // All tables go in their own schema. Supabase exposes only the "public" schema through its
+            // public REST API, so the user table (emails, password hashes) stays private.
+            builder.HasDefaultSchema("studyhub");
             
             builder.Entity<GroupMembership>()
                 .HasIndex(m => new {m.GroupId, m.UserId})
@@ -67,7 +71,7 @@ namespace proiect_dotnet.Data
                 .HasKey(f => new {f.FollowerId, f.FollowedId});
 
             builder.Entity<Follow>()
-                .ToTable(t => t.HasCheckConstraint("CK_Follows_NoSelfFollow", "[FollowerId] <> [FollowedId]"));
+                .ToTable(t => t.HasCheckConstraint("CK_Follows_NoSelfFollow", "\"FollowerId\" <> \"FollowedId\""));
 
             builder.Entity<Follow>()
                 .HasOne(f => f.Follower).WithMany()

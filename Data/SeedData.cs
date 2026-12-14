@@ -22,6 +22,35 @@ namespace proiect_dotnet.Data
                 }
             }
 
+            // 1b. Create the standard test user (optional). Email and password come from User Secrets:
+            //     SeedUser:Email and SeedUser:Password. Nothing is stored in the code or in Git.
+            var userEmail = configuration["SeedUser:Email"];
+            var userPassword = configuration["SeedUser:Password"];
+
+            if (!string.IsNullOrWhiteSpace(userEmail) && !string.IsNullOrWhiteSpace(userPassword)
+                && await userManager.FindByEmailAsync(userEmail) == null)
+            {
+                var testUser = new ApplicationUser
+                {
+                    UserName = userEmail,
+                    Email = userEmail,
+                    EmailConfirmed = true,
+                    DisplayName = "Test User",
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                var created = await userManager.CreateAsync(testUser, userPassword);
+                if (created.Succeeded)
+                {
+                    await userManager.AddToRoleAsync(testUser, Roles.User);
+                }
+                else
+                {
+                    logger.LogError("Could not create the test user: {Errors}",
+                        string.Join("; ", created.Errors.Select(e => e.Description)));
+                }
+            }
+
             // 2. Create the admin account. The password is NOT stored in the code or in Git:
             //    it comes from User Secrets (SeedAdmin:Password).
             var adminEmail = configuration["SeedAdmin:Email"];

@@ -1,15 +1,19 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
+using proiect_dotnet.Filters;
 using proiect_dotnet.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// SQL Server database (connection string from appsettings.json)
+// PostgreSQL database hosted on Supabase. The connection string contains the database password,
+// so it is NOT in appsettings.json or Git: it comes from User Secrets (ConnectionStrings:DefaultConnection).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
+    ?? throw new InvalidOperationException(
+        "Connection string 'DefaultConnection' was not found. Add it to User Secrets (Supabase connection string).");
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseNpgsql(connectionString));
 
 // ASP.NET Core Identity with our user class and roles (Admin/User)
 builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
@@ -19,6 +23,9 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+// A visitor who is not logged in can only read pages (GET); any POST/PUT/DELETE needs a login.
+builder.Services.Configure<MvcOptions>(options => options.Filters.Add<RequireLoginForActionsFilter>());
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
