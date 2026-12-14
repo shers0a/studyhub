@@ -29,8 +29,10 @@ namespace proiect_dotnet.Controllers
             if (!string.IsNullOrWhiteSpace(search))
             {
                 search = search.Trim();
-                query = query.Where(u => u.DisplayName.Contains(search)
-                                      || (u.UserName != null && u.UserName.Contains(search)));
+                // ILIKE = case-insensitive LIKE (PostgreSQL is case-sensitive by default).
+                var pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+                query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern)
+                                      || (u.UserName != null && EF.Functions.ILike(u.UserName, pattern)));
             }
 
             var users = await query.OrderBy(u => u.DisplayName).Take(50).ToListAsync();
