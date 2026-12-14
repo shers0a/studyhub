@@ -68,11 +68,26 @@
             }
             else if (myMembership.Status == MembershipStatus.PENDING)
             {
-                <button class="btn btn-outline-secondary" disabled>Request pending…</button>
+                <div class="d-flex gap-2 align-items-center">
+                    <button class="btn btn-outline-secondary" disabled>Request pending…</button>
+                    <form asp-action="Leave" asp-route-id="@Model.Id" method="post" class="m-0">
+                        <button type="submit" class="btn btn-link btn-sm text-danger">Withdraw request</button>
+                    </form>
+                </div>
             }
             else
             {
-                <span class="badge bg-success fs-6">You are a member</span>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="badge bg-success fs-6">You are a member</span>
+                    @* the moderator can't leave his own group (he can delete it instead) *@
+                    @if (Model.ModeratorId != currentUserId)
+                    {
+                        <form asp-action="Leave" asp-route-id="@Model.Id" method="post" class="m-0"
+                              onsubmit="return confirm('Leave this group?');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Leave group</button>
+                        </form>
+                    }
+                </div>
             }
         </div>
 
@@ -176,6 +191,13 @@
                             @if (membership.UserId == Model.ModeratorId)
                             {
                                 <span class="badge bg-primary">Moderator</span>
+                            }
+                            else if (canManage)
+                            {
+                                <form asp-action="RemoveMember" asp-route-id="@membership.Id" method="post" class="m-0"
+                                      onsubmit="return confirm('Remove this member from the group?');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                </form>
                             }
                         </li>
                     }

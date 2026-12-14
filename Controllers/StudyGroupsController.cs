@@ -287,6 +287,68 @@ namespace proiect_dotnet.Controllers{
             return RedirectToAction(nameof(Details), new { id = membership.GroupId });
         }
 
+        // POST: /StudyGroups/Leave/5  (a member leaves the group, or withdraws a pending request)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Leave(int id)
+        {
+            var group = await _context.StudyGroups.FindAsync(id);
+            if (group == null) return NotFound();
+
+            var userId = _userManager.GetUserId(User);
+
+            // the moderator can't leave: the group would have nobody to manage it (he can delete it instead)
+            if (group.ModeratorId == userId)
+            {
+                TempData["Message"] = "You are the moderator of this group, so you can't leave it. You can delete the group instead.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var membership = await _context.GroupMemberships
+                .FirstOrDefaultAsync(m => m.GroupId == id && m.UserId == userId
+                                       && m.Status != MembershipStatus.REJECTED);
+            if (membership != null)
+            {
+                // the row is deleted, so the user can ask to join again later; his messages stay in the chat
+                TempData["Message"] = membership.Status == MembershipStatus.PENDING
+                    ? "Your request was withdrawn."
+                    : "You left the group.";
+                _context.GroupMemberships.Remove(membership);
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /StudyGroups/RemoveMember/12  (12 = the membership id; only the moderator or an admin)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemoveMember(int id)
+        {
+            var membership = await _context.GroupMemberships
+                .Include(m => m.Group)
+                .Include(m => m.User)
+                .FirstOrDefaultAsync(m => m.Id == id);
+
+            if (membership == null || membership.Group == null) return NotFound();
+            if (!CanManage(membership.Group)) return Forbid();
+
+            if (membership.UserId == membership.Group.ModeratorId)
+            {
+                TempData["Message"] = "The moderator can't be removed from the group.";
+            }
+            else if (membership.Status == MembershipStatus.ACCEPTED)
+            {
+                _context.GroupMemberships.Remove(membership);
+                await _context.SaveChangesAsync();
+                TempData["Message"] = $"{membership.User?.DisplayName} was removed from the group.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = membership.GroupId });
+        }
+
         // ---------- Group chat ----------
 
         // true if the current user is an ACCEPTED member of the group
