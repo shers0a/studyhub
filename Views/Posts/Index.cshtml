@@ -43,7 +43,14 @@
                         <div class="flex-grow-1"></div>
                     }
                     <div class="d-flex justify-content-between align-items-center mt-2">
-                        <span class="small text-muted">@post.Comments.Count comments</span>
+                        <span class="small text-muted">
+                            @foreach (var type in Enum.GetValues<ReactionType>())
+                            {
+                                var c = post.Reactions.Count(r => r.Type == type);
+                                if (c > 0) { <span class="me-1">@type.Emoji()@c</span> }
+                            }
+                            @post.Comments.Count comments
+                        </span>
                         <a class="btn btn-outline-primary btn-sm" asp-action="Details" asp-route-id="@post.Id">Read more</a>
                     </div>
                 </div>

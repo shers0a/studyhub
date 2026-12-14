@@ -58,7 +58,8 @@ namespace proiect_dotnet.Areas.Identity.Pages.Account
 
         public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
         {
-            returnUrl ??= Url.Content("~/");
+            // No page to go back to: send the new user to complete the profile.
+            returnUrl ??= Url.Content("~/Profile/Edit");
 
             if (!ModelState.IsValid)
             {

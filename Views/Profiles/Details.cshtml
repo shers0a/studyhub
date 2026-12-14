@@ -4,17 +4,40 @@
     ViewData["Title"] = name;
     bool isMe = ViewBag.IsMe;
     bool isFollowing = ViewBag.IsFollowing;
+    bool isPending = ViewBag.IsPending;
+    // A private profile shows only the name, the description and the picture (its owner sees everything).
+    bool showFull = !Model.IsPrivate || isMe;
 }
 
 <div class="card shadow-sm mx-auto" style="max-width: 640px;">
     <div class="card-body text-center">
-        <h2 class="h4">@name</h2>
-        @if (!string.IsNullOrEmpty(Model.StudyProgram))
+        @if (!string.IsNullOrEmpty(Model.AvatarUrl))
         {
-            <p class="mb-1"><strong>@Model.StudyProgram</strong></p>
+            <img src="@Model.AvatarUrl" alt="Profile picture" class="rounded-circle mb-3"
+                 style="width: 140px; height: 140px; object-fit: cover;" />
         }
-        <p class="text-muted">@ViewBag.FollowersCount followers · @ViewBag.FollowingCount following</p>
-        <p>@(string.IsNullOrWhiteSpace(Model.Bio) ? "No bio yet." : Model.Bio)</p>
+        else
+        {
+            <div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center mb-3"
+                 style="width: 140px; height: 140px; font-size: 3rem;">
+                @name!.Substring(0, 1).ToUpper()
+            </div>
+        }
+
+        <h2 class="h4">@name</h2>
+        @if (showFull)
+        {
+            if (!string.IsNullOrEmpty(Model.StudyProgram))
+            {
+                <p class="mb-1"><strong>@Model.StudyProgram@(Model.StudyYear != null ? $", year {Model.StudyYear}" : "")</strong></p>
+            }
+            <p class="text-muted">@ViewBag.FollowersCount followers · @ViewBag.FollowingCount following</p>
+        }
+        <p>@(string.IsNullOrWhiteSpace(Model.Bio) ? "No description yet." : Model.Bio)</p>
+        @if (!showFull)
+        {
+            <p class="small text-muted"><em>This profile is private.</em></p>
+        }
 
         @if (isMe)
         {
@@ -31,10 +54,17 @@
                 <button class="btn btn-outline-secondary">Unfollow</button>
             </form>
         }
+        else if (isPending)
+        {
+            @* the request waits for the owner of the private profile; clicking cancels it *@
+            <form asp-action="Unfollow" asp-route-id="@Model.Id" method="post">
+                <button class="btn btn-outline-secondary" title="Click to cancel the request">Requested</button>
+            </form>
+        }
         else
         {
             <form asp-action="Follow" asp-route-id="@Model.Id" method="post">
-                <button class="btn btn-primary">Follow</button>
+                <button class="btn btn-primary">@(Model.IsPrivate ? "Request to follow" : "Follow")</button>
             </form>
         }
     </div>

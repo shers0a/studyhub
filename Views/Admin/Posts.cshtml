@@ -1,0 +1,53 @@
+﻿@model List<Post>
+@{
+    ViewData["Title"] = "Manage posts";
+}
+
+<h1 class="h3 mb-3">Posts</h1>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+@if (!Model.Any())
+{
+    <p class="text-muted">There are no posts.</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Subject</th>
+                <th>Author</th>
+                <th>Date</th>
+                <th>Comments</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var post in Model)
+        {
+            <tr>
+                <td><a asp-controller="Posts" asp-action="Details" asp-route-id="@post.Id">@post.Title</a></td>
+                <td>@post.Subject</td>
+                <td>@(post.User?.DisplayName ?? post.User?.UserName)</td>
+                <td>@post.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                <td>@post.Comments.Count</td>
+                <td class="text-end text-nowrap">
+                    <form asp-action="RemovePost" asp-route-id="@post.Id" asp-route-penalize="false" method="post" class="d-inline"
+                          onsubmit="return confirm('Remove this post without a penalty for the author?');">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Remove</button>
+                    </form>
+                    <form asp-action="RemovePost" asp-route-id="@post.Id" asp-route-penalize="true" method="post" class="d-inline"
+                          onsubmit="return confirm('Remove this post AND give the author a violation? (3 violations = ban; a violation after a ban = account deleted)');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Remove + violation</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

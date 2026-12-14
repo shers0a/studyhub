@@ -16,13 +16,15 @@ namespace proiect_dotnet.Controllers
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
+        private readonly proiect_dotnet.Services.ContentFilter _filter;
 
         public PostsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager,
-            IWebHostEnvironment environment)
+            IWebHostEnvironment environment, proiect_dotnet.Services.ContentFilter filter)
         {
             _context = context;
             _userManager = userManager;
             _environment = environment;
+            _filter = filter;
         }
 
         // GET: /Posts
@@ -31,6 +33,7 @@ namespace proiect_dotnet.Controllers
             var posts = await _context.Posts
                 .Include(p => p.User)
                 .Include(p => p.Comments)
+                .Include(p => p.Reactions)
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
 
@@ -44,6 +47,7 @@ namespace proiect_dotnet.Controllers
                 .Include(p => p.User)
                 .Include(p => p.Comments)
                     .ThenInclude(c => c.User)
+                .Include(p => p.Reactions)
                 .FirstOrDefaultAsync(p => p.Id == id);
 
             if (post == null)
@@ -109,6 +113,84 @@ namespace proiect_dotnet.Controllers
             await _context.SaveChangesAsync();
 
             return RedirectToAction(nameof(Details), new { id = post.Id });
+        }
+
+        // POST: /Posts/React/5  (one reaction per user: same emoji again removes it, another emoji replaces it)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> React(int id, ReactionType type)
+        {
+            if (!Enum.IsDefined(type)) return BadRequest();
+            if (!await _context.Posts.AnyAsync(p => p.Id == id)) return NotFound();
+
+            var userId = _userManager.GetUserId(User)!;
+            var reaction = await _context.Reactions
+                .FirstOrDefaultAsync(r => r.PostId == id && r.UserId == userId);
+
+            if (reaction == null)
+            {
+                _context.Reactions.Add(new Reaction { PostId = id, UserId = userId, Type = type });
+            }
+            else if (reaction.Type == type)
+            {
+                _context.Reactions.Remove(reaction);
+            }
+            else
+            {
+                reaction.Type = type;
+            }
+
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /Posts/AddComment/5
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddComment(int id, string? content)
+        {
+            if (!await _context.Posts.AnyAsync(p => p.Id == id)) return NotFound();
+
+            content = content?.Trim();
+            if (string.IsNullOrEmpty(content))
+            {
+                TempData["CommentError"] = "Write something before sending your comment.";
+            }
+            else if (content.Length > 1000)
+            {
+                TempData["CommentError"] = "A comment can have at most 1000 characters.";
+            }
+            else if (_filter.IsInappropriate(content))
+            {
+                TempData["CommentError"] = "Your comment contains words that are not allowed on StudyHub.";
+            }
+            else
+            {
+                _context.Comments.Add(new Comment { PostId = id, UserId = _userManager.GetUserId(User)!, Content = content });
+                await _context.SaveChangesAsync();
+            }
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /Posts/DeleteComment/5  (the author of the comment or an admin)
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteComment(int id)
+        {
+            var comment = await _context.Comments.FirstOrDefaultAsync(c => c.Id == id);
+            if (comment == null) return NotFound();
+
+            if (comment.UserId != _userManager.GetUserId(User) && !User.IsInRole("Admin"))
+                return Forbid();
+
+            var postId = comment.PostId;
+            _context.Comments.Remove(comment);
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id = postId });
         }
 
         // saves the file in wwwroot/uploads/<folder> with a unique name and returns its URL

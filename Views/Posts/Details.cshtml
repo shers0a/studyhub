@@ -29,6 +29,75 @@
             </div>
         </div>
 
-        <p class="text-muted small mt-3">@Model.Comments.Count comments</p>
+        @{
+            var myId = User.Identity?.IsAuthenticated == true
+                ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                : null;
+            var myReaction = myId == null ? null : Model.Reactions.FirstOrDefault(r => r.UserId == myId)?.Type;
+        }
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @foreach (var type in Enum.GetValues<ReactionType>())
+            {
+                var count = Model.Reactions.Count(r => r.Type == type);
+                var active = myReaction == type;
+                if (myId != null)
+                {
+                    <form asp-action="React" asp-route-id="@Model.Id" method="post" class="m-0">
+                        <input type="hidden" name="type" value="@type" />
+                        <button type="submit" title="@type.Label()"
+                                class="btn btn-sm @(active ? "btn-primary" : "btn-outline-secondary")">
+                            @type.Emoji() <span>@count</span>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <span class="btn btn-sm btn-outline-secondary disabled" title="@type.Label()">@type.Emoji() @count</span>
+                }
+            }
+        </div>
+        @if (myId == null)
+        {
+            <p class="small text-muted mt-2">
+                <a asp-area="Identity" asp-page="/Account/Login">Log in</a> to react.
+            </p>
+        }
+
+        <h2 class="h5 mt-4">Comments (@Model.Comments.Count)</h2>
+
+        @if (TempData["CommentError"] is string commentError)
+        {
+            <div class="alert alert-danger py-2">@commentError</div>
+        }
+
+        @if (myId != null)
+        {
+            <form asp-action="AddComment" asp-route-id="@Model.Id" method="post" class="mb-3">
+                <textarea name="content" class="form-control mb-2" rows="2" maxlength="1000" placeholder="Write a comment..."></textarea>
+                <button type="submit" class="btn btn-primary btn-sm">Comment</button>
+            </form>
+        }
+        else
+        {
+            <p class="small text-muted"><a asp-area="Identity" asp-page="/Account/Login">Log in</a> to comment.</p>
+        }
+
+        @foreach (var c in Model.Comments.OrderBy(c => c.CreatedAt))
+        {
+            <div class="border rounded p-2 mb-2">
+                <div class="d-flex justify-content-between">
+                    <span class="small"><strong>@(c.User?.DisplayName ?? c.User?.UserName)</strong>
+                        <span class="text-muted">· @c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span></span>
+                    @if (myId != null && (c.UserId == myId || User.IsInRole("Admin")))
+                    {
+                        <form asp-action="DeleteComment" asp-route-id="@c.Id" method="post" class="m-0"
+                              onsubmit="return confirm('Delete this comment?');">
+                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button>
+                        </form>
+                    }
+                </div>
+                <div style="white-space: pre-line">@c.Content</div>
+            </div>
+        }
     </div>
 </div>

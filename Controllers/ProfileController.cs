@@ -50,6 +50,8 @@ namespace proiect_dotnet.Controllers
                 DisplayName = user.DisplayName,
                 Bio = user.Bio,
                 StudyProgram = user.StudyProgram,
+                StudyYear = user.StudyYear,
+                IsPrivate = user.IsPrivate,
                 CurrentAvatarUrl = user.AvatarUrl
             };
             return View(model);
@@ -73,6 +75,10 @@ namespace proiect_dotnet.Controllers
                     ModelState.AddModelError(nameof(model.AvatarFile), "The image must be smaller than 2 MB.");
             }
 
+            // The profile picture is required too: either the one already saved or a new upload.
+            if (model.AvatarFile == null && string.IsNullOrEmpty(user.AvatarUrl))
+                ModelState.AddModelError(nameof(model.AvatarFile), "A profile picture is required.");
+
             if (!ModelState.IsValid)
             {
                 model.CurrentAvatarUrl = user.AvatarUrl;
@@ -93,9 +99,11 @@ namespace proiect_dotnet.Controllers
                 user.AvatarUrl = $"/uploads/avatars/{fileName}";
             }
 
-            user.DisplayName = model.DisplayName;
-            user.Bio = model.Bio;
-            user.StudyProgram = model.StudyProgram;
+            user.DisplayName = model.DisplayName.Trim();
+            user.Bio = model.Bio!.Trim();
+            user.StudyProgram = model.StudyProgram!.Trim();
+            user.StudyYear = model.StudyYear;
+            user.IsPrivate = model.IsPrivate;
 
             var result = await _userManager.UpdateAsync(user);
             if (!result.Succeeded)

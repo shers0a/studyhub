@@ -1,10 +1,19 @@
 @using Microsoft.AspNetCore.Identity
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
+@inject proiect_dotnet.Data.ApplicationDbContext Db
+@using Microsoft.EntityFrameworkCore
 
 <ul class="navbar-nav">
 @if (SignInManager.IsSignedIn(User))
 {
+    var myUserId = UserManager.GetUserId(User);
+    var unreadCount = await Db.Notifications.CountAsync(n => n.UserId == myUserId && !n.IsRead);
+    <li class="nav-item">
+        <a class="nav-link" asp-area="" asp-controller="Notifications" asp-action="Index" title="Notifications">
+            🔔@if (unreadCount > 0) { <span class="badge rounded-pill bg-danger">@unreadCount</span> }
+        </a>
+    </li>
     <li class="nav-item">
         <a class="nav-link" asp-area="" asp-controller="Profile" asp-action="Index" title="My profile">My profile</a>
     </li>

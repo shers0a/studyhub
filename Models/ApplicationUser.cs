@@ -24,6 +24,15 @@ namespace proiect_dotnet.Models
         [Display(Name = "Faculty / Study program")]
         public string? StudyProgram { get; set; }
 
+        // Year of study (1-6). Filled in on the profile form.
+        [Range(1, 6)]
+        [Display(Name = "Year of study")]
+        public int? StudyYear { get; set; }
+
+        // false = public profile (default): everybody sees all of it.
+        // true  = private profile: others see only the name, the description and the picture.
+        public bool IsPrivate { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // Moderation. Inappropriate posts since the last ban (reaching the limit = temporary ban).
