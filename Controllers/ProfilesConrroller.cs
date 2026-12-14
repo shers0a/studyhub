@@ -39,6 +39,10 @@ namespace proiect_dotnet.Controllers
                     query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern)
                                           || (u.UserName != null && EF.Functions.ILike(u.UserName, pattern)));
                 }
+                // ILIKE = case-insensitive LIKE (PostgreSQL is case-sensitive by default).
+                var pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+                query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern)
+                                      || (u.UserName != null && EF.Functions.ILike(u.UserName, pattern)));
             }
 
             var model = new SearchResultsViewModel
