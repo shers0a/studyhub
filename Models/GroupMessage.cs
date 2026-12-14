@@ -14,7 +14,16 @@ namespace proiect_dotnet.Models
         public int GroupId {get; set;}
         public StudyGroup? Group {get; set;}
         
-        public string UserId {get; set;} = string.Empty;
+        // null = the author deleted his account (or was removed); the message stays in the chat.
+        public string? UserId {get; set;}
         public ApplicationUser? User {get; set;}
+
+        public const string DeletedAuthorText = "This account has been deleted";
+
+        // Not stored in the database (no setter). Load the message with .Include(m => m.User) first.
+        public bool AuthorDeleted => UserId == null;
+        public string AuthorName => UserId == null
+            ? DeletedAuthorText
+            : (string.IsNullOrWhiteSpace(User?.DisplayName) ? (User?.UserName ?? string.Empty) : User!.DisplayName);
     }
 }
