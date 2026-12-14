@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Controllers
 {
@@ -12,15 +13,21 @@ namespace proiect_dotnet.Controllers
     {
         private static readonly string[] AllowedImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
         private const long MaxImageSize = 5 * 1024 * 1024; // 5 MB
+        private static readonly string[] AllowedVideoExtensions = { ".mp4", ".webm", ".ogg" };
+        private const long MaxVideoSize = 50 * 1024 * 1024; // 50 MB
+        private const long MaxRequestSize = 60 * 1024 * 1024; // video + image + text in one form
 
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
         private readonly proiect_dotnet.Services.ContentFilter _filter;
+        private readonly proiect_dotnet.Services.AccountDeletionService _files;   // used to delete uploaded files
 
         public PostsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager,
-            IWebHostEnvironment environment, proiect_dotnet.Services.ContentFilter filter)
+            IWebHostEnvironment environment, proiect_dotnet.Services.ContentFilter filter,
+            proiect_dotnet.Services.AccountDeletionService files)
         {
+            _files = files;
             _context = context;
             _userManager = userManager;
             _environment = environment;
@@ -69,19 +76,15 @@ namespace proiect_dotnet.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxRequestSize)]                               // allows video uploads bigger than the default 28 MB
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSize)]
         public async Task<IActionResult> Create(PostFormViewModel model)
         {
-            // a post needs some content: text, an image, or both
-            if (string.IsNullOrWhiteSpace(model.TextContent) && model.Image == null)
-            {
-                ModelState.AddModelError(string.Empty, "Add some text or an image to your post.");
-            }
-
-            ValidateImage(model);
+            ValidateForm(model, null);
 
             if (!ModelState.IsValid)
             {
-                return View(model); // the typed text stays in the form (the file has to be chosen again)
+                return View(model); // the typed text stays in the form (the files have to be chosen again)
             }
 
             var post = new Post
@@ -96,6 +99,8 @@ namespace proiect_dotnet.Controllers
             {
                 post.ImagePath = await SaveFileAsync(model.Image, "posts");
             }
+
+            await SetVideoAsync(post, model);
 
             _context.Posts.Add(post);
             await _context.SaveChangesAsync();
@@ -117,7 +122,9 @@ namespace proiect_dotnet.Controllers
                 Title = post.Title,
                 Subject = post.Subject,
                 TextContent = post.TextContent,
-                CurrentImagePath = post.ImagePath
+                VideoUrl = post.VideoUrl,
+                CurrentImagePath = post.ImagePath,
+                CurrentVideoPath = post.VideoPath
             };
             return View(model);
         }
@@ -126,6 +133,8 @@ namespace proiect_dotnet.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxRequestSize)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSize)]
         public async Task<IActionResult> Edit(int id, PostFormViewModel model)
         {
             var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
@@ -133,18 +142,12 @@ namespace proiect_dotnet.Controllers
             // checked on the server: hiding the button in the page is not enough
             if (post.UserId != _userManager.GetUserId(User)) return Forbid();
 
-            // the current image always comes from the database, never from the form
+            // the current files always come from the database, never from the form
             model.Id = post.Id;
             model.CurrentImagePath = post.ImagePath;
+            model.CurrentVideoPath = post.VideoPath;
 
-            // after the edit the post must still have some content
-            var keepsImage = model.Image != null || (post.ImagePath != null && !model.RemoveImage);
-            if (string.IsNullOrWhiteSpace(model.TextContent) && !keepsImage)
-            {
-                ModelState.AddModelError(string.Empty, "Add some text or an image to your post.");
-            }
-
-            ValidateImage(model);
+            ValidateForm(model, post);
 
             if (!ModelState.IsValid)
             {
@@ -158,9 +161,11 @@ namespace proiect_dotnet.Controllers
             // a new image replaces the old one; the old file is deleted from the disk
             if (model.Image != null || model.RemoveImage)
             {
-                DeleteFile(post.ImagePath);
+                _files.DeleteUploadedFile(post.ImagePath);
                 post.ImagePath = model.Image != null ? await SaveFileAsync(model.Image, "posts") : null;
             }
+
+            await SetVideoAsync(post, model);
 
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Details), new { id = post.Id });
@@ -176,7 +181,8 @@ namespace proiect_dotnet.Controllers
             if (post == null) return NotFound();
             if (post.UserId != _userManager.GetUserId(User) && !User.IsInRole("Admin")) return Forbid();
 
-            DeleteFile(post.ImagePath);
+            _files.DeleteUploadedFile(post.ImagePath);
+            _files.DeleteUploadedFile(post.VideoPath);
             _context.Posts.Remove(post);   // its comments and reactions are deleted with it (cascade)
             await _context.SaveChangesAsync();
 
@@ -297,32 +303,64 @@ namespace proiect_dotnet.Controllers
             return RedirectToAction(nameof(Details), new { id = postId });
         }
 
-        // the image is checked on the server too: the browser check can be skipped
-        private void ValidateImage(PostFormViewModel model)
+        // Checks done on the server for Create and Edit (the browser checks can be skipped).
+        // existing = the post being edited, or null when creating a new post.
+        private void ValidateForm(PostFormViewModel model, Post? existing)
         {
-            if (model.Image == null) return;
+            if (model.Image != null)
+            {
+                var extension = Path.GetExtension(model.Image.FileName).ToLowerInvariant();
+                if (!AllowedImageExtensions.Contains(extension))
+                    ModelState.AddModelError(nameof(model.Image), "Allowed images: .jpg, .jpeg, .png, .webp, .gif.");
+                else if (model.Image.Length > MaxImageSize)
+                    ModelState.AddModelError(nameof(model.Image), "The image can be at most 5 MB.");
+            }
 
-            var extension = Path.GetExtension(model.Image.FileName).ToLowerInvariant();
-            if (!AllowedImageExtensions.Contains(extension))
+            if (model.Video != null)
             {
-                ModelState.AddModelError(nameof(model.Image), "Allowed images: .jpg, .jpeg, .png, .webp, .gif.");
+                var extension = Path.GetExtension(model.Video.FileName).ToLowerInvariant();
+                if (!AllowedVideoExtensions.Contains(extension))
+                    ModelState.AddModelError(nameof(model.Video), "Allowed videos: .mp4, .webm, .ogg.");
+                else if (model.Video.Length > MaxVideoSize)
+                    ModelState.AddModelError(nameof(model.Video), "The video can be at most 50 MB.");
             }
-            else if (model.Image.Length > MaxImageSize)
-            {
-                ModelState.AddModelError(nameof(model.Image), "The image can be at most 5 MB.");
-            }
+
+            var hasLink = !string.IsNullOrWhiteSpace(model.VideoUrl);
+            if (hasLink && YouTube.GetVideoId(model.VideoUrl) == null)
+                ModelState.AddModelError(nameof(model.VideoUrl), "Paste a YouTube video link, e.g. https://www.youtube.com/watch?v=...");
+            if (hasLink && model.Video != null)
+                ModelState.AddModelError(nameof(model.VideoUrl), "Add either a video file or a YouTube link, not both.");
+
+            // a post needs some content: text, an image or a video
+            var hasImage = model.Image != null || (existing?.ImagePath != null && !model.RemoveImage);
+            var hasVideo = model.Video != null || hasLink || (existing?.VideoPath != null && !model.RemoveVideo);
+            if (string.IsNullOrWhiteSpace(model.TextContent) && !hasImage && !hasVideo)
+                ModelState.AddModelError(string.Empty, "Add some text, an image or a video to your post.");
         }
 
-        // deletes a file saved by SaveFileAsync (url like /uploads/posts/abc.jpg); other paths are ignored
-        private void DeleteFile(string? url)
+        // A post has at most one video: an uploaded file OR a YouTube link.
+        private async Task SetVideoAsync(Post post, PostFormViewModel model)
         {
-            if (string.IsNullOrEmpty(url) || !url.StartsWith("/uploads/")) return;
-
-            var fullPath = Path.GetFullPath(Path.Combine(_environment.WebRootPath, url.TrimStart('/')));
-            var uploadsRoot = Path.GetFullPath(Path.Combine(_environment.WebRootPath, "uploads"));
-            if (fullPath.StartsWith(uploadsRoot) && System.IO.File.Exists(fullPath))
+            if (model.Video != null)
             {
-                System.IO.File.Delete(fullPath);
+                _files.DeleteUploadedFile(post.VideoPath);   // a new file replaces the old one
+                post.VideoPath = await SaveFileAsync(model.Video, "videos");
+                post.VideoUrl = null;
+            }
+            else if (!string.IsNullOrWhiteSpace(model.VideoUrl))
+            {
+                _files.DeleteUploadedFile(post.VideoPath);   // the link replaces an uploaded video
+                post.VideoPath = null;
+                post.VideoUrl = $"https://www.youtube.com/watch?v={YouTube.GetVideoId(model.VideoUrl)}";
+            }
+            else
+            {
+                post.VideoUrl = null;                        // the link field was left empty
+                if (model.RemoveVideo)
+                {
+                    _files.DeleteUploadedFile(post.VideoPath);
+                    post.VideoPath = null;
+                }
             }
         }
 
