@@ -2,6 +2,11 @@
     ViewData["Title"] = "Home";
 }
 
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
 <section class="text-center py-5">
     <h1 class="display-4 fw-bold">StudyHub</h1>
     <p class="lead text-muted mb-4">The best place for students to learn together.</p>

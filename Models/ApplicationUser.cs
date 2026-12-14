@@ -25,5 +25,11 @@ namespace proiect_dotnet.Models
         public string? StudyProgram { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        // Moderation. Inappropriate posts since the last ban (reaching the limit = temporary ban).
+        public int ViolationCount { get; set; }
+
+        // How many times this account was already banned. After a ban, the next violation deletes the account.
+        public int TimesBanned { get; set; }
     }
 }
