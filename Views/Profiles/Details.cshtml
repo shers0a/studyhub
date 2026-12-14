@@ -6,7 +6,8 @@
     bool isFollowing = ViewBag.IsFollowing;
     bool isPending = ViewBag.IsPending;
     // A private profile shows only the name, the description and the picture (its owner sees everything).
-    bool showFull = !Model.IsPrivate || isMe;
+    bool showFull = ViewBag.CanViewFull;
+    var posts = ViewBag.Posts as List<Post> ?? new List<Post>();
 }
 
 <div class="card shadow-sm mx-auto" style="max-width: 640px;">
@@ -36,7 +37,7 @@
         <p>@(string.IsNullOrWhiteSpace(Model.Bio) ? "No description yet." : Model.Bio)</p>
         @if (!showFull)
         {
-            <p class="small text-muted"><em>This profile is private.</em></p>
+            <p class="small text-muted"><em>This profile is private. Follow to see more once your request is accepted.</em></p>
         }
 
         @if (isMe)
@@ -69,3 +70,28 @@
         }
     </div>
 </div>
+
+@if (showFull)
+{
+    <div class="mx-auto mt-4" style="max-width: 640px;">
+        <h3 class="h5 mb-3">Posts (@posts.Count)</h3>
+        @if (!posts.Any())
+        {
+            <p class="text-muted">No posts yet.</p>
+        }
+        <div class="list-group">
+            @foreach (var post in posts)
+            {
+                <a class="list-group-item list-group-item-action" asp-controller="Posts" asp-action="Details" asp-route-id="@post.Id">
+                    <div class="d-flex justify-content-between">
+                        <strong>@post.Title</strong>
+                        <span class="badge bg-primary-subtle text-primary-emphasis">@post.Subject</span>
+                    </div>
+                    <div class="small text-muted">
+                        @post.CreatedAt.ToLocalTime().ToString("dd MMM yyyy") · @post.Reactions.Count reactions · @post.Comments.Count comments
+                    </div>
+                </a>
+            }
+        </div>
+    </div>
+}

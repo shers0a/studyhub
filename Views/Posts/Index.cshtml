@@ -30,7 +30,9 @@
                     <span class="badge bg-primary-subtle text-primary-emphasis align-self-start mb-2">@post.Subject</span>
                     <h5 class="card-title">@post.Title</h5>
                     <p class="small text-muted mb-2">
-                        @post.User?.DisplayName · @post.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
+                        <a asp-controller="Profiles" asp-action="Details" asp-route-id="@post.UserId"
+                           class="text-decoration-none">@(post.User?.DisplayName ?? post.User?.UserName)</a>
+                        · @post.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
                     </p>
                     @if (!string.IsNullOrEmpty(post.TextContent))
                     {

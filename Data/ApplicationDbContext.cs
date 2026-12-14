@@ -36,6 +36,12 @@ namespace proiect_dotnet.Data
                 .HasForeignKey(n => n.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // ...and together with the user who caused them
+            builder.Entity<Notification>()
+                .HasOne(n => n.Actor).WithMany()
+                .HasForeignKey(n => n.ActorId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             builder.Entity<Notification>()
                 .HasIndex(n => new {n.UserId, n.IsRead});
 

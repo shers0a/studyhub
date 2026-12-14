@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Notifications";
     var unread = ViewBag.UnreadIds as HashSet<int> ?? new HashSet<int>();
-    int pending = ViewBag.PendingRequests;
+    var requests = ViewBag.Requests as List<Follow> ?? new List<Follow>();
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -15,15 +15,33 @@
     }
 </div>
 
-@if (pending > 0)
+@if (requests.Any())
 {
-    <div class="alert alert-info py-2">
-        You have <strong>@pending</strong> pending follow @(pending == 1 ? "request" : "requests").
-        <a asp-controller="Profiles" asp-action="Requests">Review them</a>
+    <h2 class="h6 text-muted">Follow requests</h2>
+    <div class="list-group mb-4">
+        @foreach (var r in requests)
+        {
+            var rName = string.IsNullOrWhiteSpace(r.Follower?.DisplayName) ? r.Follower?.UserName : r.Follower!.DisplayName;
+            <div class="list-group-item d-flex justify-content-between align-items-center">
+                <span><a asp-controller="Profiles" asp-action="Details" asp-route-id="@r.FollowerId" class="text-decoration-none"><strong>@rName</strong></a> wants to follow you</span>
+                <div class="d-flex gap-2">
+                    <form asp-controller="Profiles" asp-action="AcceptRequest" method="post" class="m-0">
+                        <input type="hidden" name="followerId" value="@r.FollowerId" />
+                        <input type="hidden" name="returnTo" value="notifications" />
+                        <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                    </form>
+                    <form asp-controller="Profiles" asp-action="DeclineRequest" method="post" class="m-0">
+                        <input type="hidden" name="followerId" value="@r.FollowerId" />
+                        <input type="hidden" name="returnTo" value="notifications" />
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Decline</button>
+                    </form>
+                </div>
+            </div>
+        }
     </div>
 }
 
-@if (!Model.Any())
+@if (!Model.Any() && !requests.Any())
 {
     <p class="text-muted">No notifications yet.</p>
 }

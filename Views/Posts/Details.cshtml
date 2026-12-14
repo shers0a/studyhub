@@ -10,7 +10,9 @@
         <span class="badge bg-primary-subtle text-primary-emphasis mb-2">@Model.Subject</span>
         <h1 class="mb-2">@Model.Title</h1>
         <p class="text-muted small mb-4">
-            Posted by <strong>@Model.User?.DisplayName</strong> ·
+            Posted by
+            <a asp-controller="Profiles" asp-action="Details" asp-route-id="@Model.UserId"
+               class="fw-bold text-decoration-none">@(Model.User?.DisplayName ?? Model.User?.UserName)</a> ·
             @Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")
         </p>
 
@@ -86,7 +88,8 @@
         {
             <div class="border rounded p-2 mb-2">
                 <div class="d-flex justify-content-between">
-                    <span class="small"><strong>@(c.User?.DisplayName ?? c.User?.UserName)</strong>
+                    <span class="small"><a asp-controller="Profiles" asp-action="Details" asp-route-id="@c.UserId"
+                                           class="fw-bold text-decoration-none">@(c.User?.DisplayName ?? c.User?.UserName)</a>
                         <span class="text-muted">· @c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span></span>
                     @if (myId != null && (c.UserId == myId || User.IsInRole("Admin")))
                     {

@@ -4,6 +4,7 @@ using proiect_dotnet.Data;
 using proiect_dotnet.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Controllers{
 
@@ -212,6 +213,7 @@ namespace proiect_dotnet.Controllers{
             }
 
             var userId = _userManager.GetUserId(User)!;
+            var requestSent = false;   // true when a (new) pending request must be announced to the moderator
 
             var membership = await _context.GroupMemberships
                 .FirstOrDefaultAsync(m => m.GroupId == id && m.UserId == userId);
@@ -225,6 +227,7 @@ namespace proiect_dotnet.Controllers{
                     Status = MembershipStatus.PENDING
                 });
                 TempData["Message"] = "Your request was sent to the moderator.";
+                requestSent = true;
             }
             else if (membership.Status == MembershipStatus.REJECTED)
             {
@@ -232,12 +235,25 @@ namespace proiect_dotnet.Controllers{
                 membership.Status = MembershipStatus.PENDING;
                 membership.RequestedAt = DateTime.UtcNow;
                 TempData["Message"] = "Your request was sent again.";
+                requestSent = true;
             }
             else
             {
                 TempData["Message"] = membership.Status == MembershipStatus.PENDING
                     ? "You already have a pending request for this group."
                     : "You are already a member of this group.";
+            }
+
+            if (requestSent && group.ModeratorId != userId)
+            {
+                var me = await _userManager.GetUserAsync(User);
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = group.ModeratorId,
+                    ActorId = userId,
+                    Message = $"{me.ShownName()} wants to join your group “{group.Name}”.",
+                    Url = Url.Action(nameof(Details), "StudyGroups", new { id })
+                });
             }
 
             await _context.SaveChangesAsync();
@@ -276,6 +292,17 @@ namespace proiect_dotnet.Controllers{
             if (membership.Status == MembershipStatus.PENDING)
             {
                 membership.Status = newStatus;
+
+                // the user who asked is told the answer
+                var me = await _userManager.GetUserAsync(User);
+                var answer = newStatus == MembershipStatus.ACCEPTED ? "accepted" : "rejected";
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = membership.UserId,
+                    ActorId = me?.Id,
+                    Message = $"Your request to join “{membership.Group.Name}” was {answer}.",
+                    Url = Url.Action(nameof(Details), "StudyGroups", new { id = membership.GroupId })
+                });
                 await _context.SaveChangesAsync();
                 TempData["Message"] = newStatus == MembershipStatus.ACCEPTED ? "Request accepted." : "Request rejected.";
             }
