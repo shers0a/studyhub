@@ -79,6 +79,9 @@ using (var scope = app.Services.CreateScope())
 
     // demo data (users, study groups, posts); runs after SeedData because the users get the User role
     await DemoData.SeedAsync(scope.ServiceProvider);
+
+    // demo follows and reactions (only adds the missing ones, also on an already seeded database)
+    await DemoData.SeedFollowsAndReactionsAsync(scope.ServiceProvider);
 }
 
 app.Run();
