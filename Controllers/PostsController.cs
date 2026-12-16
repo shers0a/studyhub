@@ -37,7 +37,9 @@ namespace proiect_dotnet.Controllers
         // GET: /Posts
         public async Task<IActionResult> Index()
         {
+            // posts of private profiles are shown only to their owner and accepted followers
             var posts = await _context.Posts
+                .VisibleTo(_context, _userManager.GetUserId(User), User.IsInRole("Admin"))
                 .Include(p => p.User)
                 .Include(p => p.Comments)
                 .Include(p => p.Reactions)
@@ -75,10 +77,12 @@ namespace proiect_dotnet.Controllers
         public async Task<IActionResult> Details(int id)
         {
             var post = await _context.Posts
+                .VisibleTo(_context, _userManager.GetUserId(User), User.IsInRole("Admin"))
                 .Include(p => p.User)
                 .Include(p => p.Comments)
                     .ThenInclude(c => c.User)
                 .Include(p => p.Reactions)
+                    .ThenInclude(r => r.User)      // for the list of people who reacted
                 .FirstOrDefaultAsync(p => p.Id == id);
 
             if (post == null)
@@ -221,7 +225,13 @@ namespace proiect_dotnet.Controllers
         public async Task<IActionResult> React(int id, ReactionType type)
         {
             if (!Enum.IsDefined(type)) return BadRequest();
-            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+
+            // only the two columns needed (lighter than loading the whole post)
+            var post = await _context.Posts
+                .VisibleTo(_context, _userManager.GetUserId(User), User.IsInRole("Admin"))
+                .Where(p => p.Id == id)
+                .Select(p => new { p.UserId, p.Title })
+                .FirstOrDefaultAsync();
             if (post == null) return NotFound();
 
             var userId = _userManager.GetUserId(User)!;
@@ -255,6 +265,41 @@ namespace proiect_dotnet.Controllers
             }
 
             await _context.SaveChangesAsync();
+
+            // called from the page with fetch (no reload): answer with the new counts
+            if (Request.Headers["X-Requested-With"] == "fetch")
+            {
+                var counts = await _context.Reactions
+                    .Where(r => r.PostId == id)
+                    .GroupBy(r => r.Type)
+                    .Select(g => new { Type = g.Key, Count = g.Count() })
+                    .ToListAsync();
+                var people = await _context.Reactions
+                    .Where(r => r.PostId == id)
+                    .OrderByDescending(r => r.CreatedAt)
+                    .Select(r => new { r.UserId, Name = r.User!.DisplayName ?? r.User.UserName, r.User.AvatarUrl, r.Type })
+                    .ToListAsync();
+                var mine = await _context.Reactions
+                    .Where(r => r.PostId == id && r.UserId == userId)
+                    .Select(r => (ReactionType?)r.Type)
+                    .FirstOrDefaultAsync();
+
+                return Json(new
+                {
+                    counts = Enum.GetValues<ReactionType>()
+                        .ToDictionary(t => t.ToString(), t => counts.FirstOrDefault(c => c.Type == t)?.Count ?? 0),
+                    mine = mine?.ToString(),
+                    people = people.Select(p => new
+                    {
+                        name = p.Name,
+                        emoji = p.Type.Emoji(),
+                        avatar = p.AvatarUrl,
+                        url = Url.Action("Details", "Profiles", new { id = p.UserId })
+                    })
+                });
+            }
+
+            // without JavaScript: the old behavior (reload the page)
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -264,7 +309,9 @@ namespace proiect_dotnet.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddComment(int id, string? content)
         {
-            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == id);
+            var post = await _context.Posts
+                .VisibleTo(_context, _userManager.GetUserId(User), User.IsInRole("Admin"))
+                .FirstOrDefaultAsync(p => p.Id == id);
             if (post == null) return NotFound();
 
             content = content?.Trim();
