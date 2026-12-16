@@ -35,6 +35,10 @@
             <p class="mb-1"><strong>@Model.StudyProgram@(Model.StudyYear != null ? $", year {Model.StudyYear}" : "")</strong></p>
         }
         <p class="small mb-1"><span class="badge @(Model.IsPrivate ? "bg-secondary" : "bg-success")">@(Model.IsPrivate ? "Private profile" : "Public profile")</span></p>
+        <p class="mb-2">
+            <a asp-controller="Profiles" asp-action="Followers" asp-route-id="@Model.Id" class="text-decoration-none me-3"><strong>@ViewBag.FollowersCount</strong> followers</a>
+            <a asp-controller="Profiles" asp-action="Following" asp-route-id="@Model.Id" class="text-decoration-none"><strong>@ViewBag.FollowingCount</strong> following</a>
+        </p>
         <p class="text-muted small">Member since @Model.CreatedAt.ToString("dd MMM yyyy")</p>
 
         <hr />
@@ -44,7 +48,11 @@
         </p>
 
         <a asp-action="Edit" class="btn btn-primary">Edit profile</a>
-        <a asp-controller="Profiles" asp-action="Requests" class="btn btn-outline-secondary">Follow requests</a>
+        @if (Model.IsPrivate)
+        {
+            @* only a private profile receives follow requests; a public one is followed directly *@
+            <a asp-controller="Profiles" asp-action="Requests" class="btn btn-outline-secondary">Follow requests</a>
+        }
     </div>
 </div>
 

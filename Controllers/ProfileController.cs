@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
 using proiect_dotnet.Models;
 using proiect_dotnet.Services;
@@ -18,13 +19,16 @@ namespace proiect_dotnet.Controllers
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly AccountDeletionService _deletion;
         private readonly IWebHostEnvironment _environment;
+        private readonly ApplicationDbContext _context;
 
         public ProfileController(
             UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
             AccountDeletionService deletion,
-            IWebHostEnvironment environment)
+            IWebHostEnvironment environment,
+            ApplicationDbContext context)
         {
+            _context = context;
             _userManager = userManager;
             _signInManager = signInManager;
             _deletion = deletion;
@@ -36,6 +40,12 @@ namespace proiect_dotnet.Controllers
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return NotFound();
+
+            // accepted follows only (pending requests don't count)
+            ViewBag.FollowersCount = await _context.Follows
+                .CountAsync(f => f.FollowedId == user.Id && f.Status == FollowStatus.Accepted);
+            ViewBag.FollowingCount = await _context.Follows
+                .CountAsync(f => f.FollowerId == user.Id && f.Status == FollowStatus.Accepted);
             return View(user);
         }
 

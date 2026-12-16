@@ -32,7 +32,11 @@
             {
                 <p class="mb-1"><strong>@Model.StudyProgram@(Model.StudyYear != null ? $", year {Model.StudyYear}" : "")</strong></p>
             }
-            <p class="text-muted">@ViewBag.FollowersCount followers · @ViewBag.FollowingCount following</p>
+            <p class="text-muted">
+                <a asp-action="Followers" asp-route-id="@Model.Id" class="text-decoration-none text-muted">@ViewBag.FollowersCount followers</a>
+                ·
+                <a asp-action="Following" asp-route-id="@Model.Id" class="text-decoration-none text-muted">@ViewBag.FollowingCount following</a>
+            </p>
         }
         <p>@(string.IsNullOrWhiteSpace(Model.Bio) ? "No description yet." : Model.Bio)</p>
         @if (!showFull)

@@ -285,9 +285,7 @@ namespace proiect_dotnet.Data
             await db.SaveChangesAsync();
         }
 
-        // Extra demo content that shows the rest of the features: a private profile with a pending and an
-        // accepted follow request, notifications, a user close to a ban (admin page), more posts and reactions.
-        // Only runs with SeedUsers:DemoContent = true, and only once (it stops if its marker post exists).
+
         public static async Task SeedExtrasAsync(IServiceProvider services)
         {
             var db = services.GetRequiredService<ApplicationDbContext>();

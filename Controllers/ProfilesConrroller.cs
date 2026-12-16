@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using proiect_dotnet.Data;
 using proiect_dotnet.Models;
+using proiect_dotnet.Services;
 
 namespace proiect_dotnet.Controllers
 {
@@ -53,6 +54,7 @@ namespace proiect_dotnet.Controllers
                 var like = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
                 model.Materials = await _context.Posts
+                    .VisibleTo(_context, _userManager.GetUserId(User), User.IsInRole("Admin"))   // not the posts of private profiles
                     .Include(p => p.User)
                     .Include(p => p.Comments)
                     .Where(p => EF.Functions.ILike(p.Title, like)
@@ -106,6 +108,47 @@ namespace proiect_dotnet.Controllers
             ViewBag.FollowingCount = await _context.Follows
                 .CountAsync(f => f.FollowerId == id && f.Status == FollowStatus.Accepted);
             return View(user);
+        }
+
+        // GET: /Profiles/Followers/{id}  - the people who follow this user
+        [AllowAnonymous]
+        public Task<IActionResult> Followers(string id) => Connections(id, followers: true);
+
+        // GET: /Profiles/Following/{id}  - the people this user follows
+        [AllowAnonymous]
+        public Task<IActionResult> Following(string id) => Connections(id, followers: false);
+
+        // Shared by the two lists. Same visibility rule as the profile: the lists of a private profile
+        // are seen only by its owner and by the users whose follow request was accepted.
+        private async Task<IActionResult> Connections(string id, bool followers)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null) return NotFound();
+
+            var currentId = _userManager.GetUserId(User);
+            var canView = !user.IsPrivate || currentId == id ||
+                (currentId != null && await _context.Follows.AnyAsync(f =>
+                    f.FollowerId == currentId && f.FollowedId == id && f.Status == FollowStatus.Accepted));
+            if (!canView)
+            {
+                return RedirectToAction(nameof(Details), new { id });   // the profile page explains that it is private
+            }
+
+            var people = followers
+                ? await _context.Follows
+                    .Where(f => f.FollowedId == id && f.Status == FollowStatus.Accepted)
+                    .OrderByDescending(f => f.CreatedAt)
+                    .Select(f => f.Follower!)
+                    .ToListAsync()
+                : await _context.Follows
+                    .Where(f => f.FollowerId == id && f.Status == FollowStatus.Accepted)
+                    .OrderByDescending(f => f.CreatedAt)
+                    .Select(f => f.Followed!)
+                    .ToListAsync();
+
+            ViewBag.Owner = user;
+            ViewBag.IsFollowers = followers;
+            return View("Connections", people);
         }
 
         [HttpPost, ValidateAntiForgeryToken]
